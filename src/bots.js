@@ -22,7 +22,9 @@ function botMove(g, p) {
     let r = Math.random() * w.reduce((a, b) => a + b); const i = w.findIndex(x => (r -= x) < 0);
     return { t: 'vote', target: others[Math.max(0, i)].id, ballot: v.ballot.id };
   }
-  if (v.miracle && !v.miracle.choice && v.miracle.offer.length) {
+  if (v.miracle && !v.miracle.choice && (v.miracle.offer.length || v.miracle.heir)) {
+    if (v.miracle.heir && Math.random() < .15) return { t: 'miracle', kind: 'heir', target: any(others).id };
+    if (!v.miracle.offer.length) return { t: 'miracle', kind: 'pass' };
     const kind = Math.random() < .85 ? any(v.miracle.offer) : 'pass', dead = g.players.filter(q => !q.alive);
     return { t: 'miracle', kind, target: kind === 'resurrection' ? any(dead).id : null };
   }

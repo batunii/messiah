@@ -65,6 +65,7 @@ blockquote{margin:0 0 12px;padding:12px 14px;background:var(--pale);color:var(--
 .who{display:flex;gap:10px;align-items:center}.who b{font-size:20px}.x{margin-left:auto;width:44px;height:44px;background:none;border:0;color:var(--dim);font-size:26px;cursor:pointer}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--lead);padding:4px}.tabs .chip{text-align:center;font-weight:700}
 .device{border:10px solid var(--lead);background:var(--night);padding:12px;display:grid;gap:12px;align-content:start}.device[inert]{opacity:.92}
+.stolen{border:3px solid var(--ruby);padding:14px;margin:0 0 12px}.stolen>:last-child{margin-bottom:0}
 /* flash */
 #flash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px 20px 64px;background:#470c1b;color:#fff;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s;cursor:pointer;overflow:auto}
 #flash.show{opacity:1;visibility:visible}#flash.town{background:#0f4a3b}#flash.omen{background:#0f1a4c}#flash.cover{background:var(--lead);z-index:10}

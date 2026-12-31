@@ -23,6 +23,10 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 
 A pawn keeps their own side but gets orders from the mafia. The Devil tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 
+**If the Messiah dies,** the Devil steals the miracles that are left and picks one each round. They look the same to the table but always do harm: Resurrection always makes a pawn and never raises the Messiah, Vision names three innocents, Holy night means nobody can be saved, and Séance adds a lie in each ghost's voice. Blood moon is unchanged, but the Devil picks the moment.
+
+**Son of God:** once per game, instead of a miracle, the Messiah can pass the power to someone. It settles when the round ends. A townsperson keeps their role and gains the miracles. If it was a mafia, the Messiah dies and the Devil gets the power.
+
 ## The detective
 
 The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. Their suspicion vote also counts twice, which only the Devil and the detective know.

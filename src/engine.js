@@ -8,8 +8,8 @@ const ROLES = {
   detective: { name: 'Detective',  desc: 'At night, point at one player. The Devil has to tell you truthfully whether they are mafia. Your case file lists suspects, and your suspicion vote counts twice.' },
   doctor:    { name: 'Doctor',     desc: 'At night, choose one player to protect. If the mafia attack them, they survive.' },
   worker:    { name: 'Sex worker', desc: 'At night, visit one player. If they are mafia, the mafia cannot kill anyone that night.' },
-  messiah:   { name: 'Messiah',    desc: 'You lead the town against the Devil. Once a round, during the suspicion vote, you may perform a miracle. Each one is a gamble. Everyone sees it happen, but never who did it.' },
-  villager:  { name: 'Villager',   desc: 'You have no night power. Debate, read the scores and vote out the mafia.' }
+  messiah:   { name: 'Messiah',    desc: 'You lead the town against the Devil. Once a round, during the suspicion vote, you may perform a miracle. Each one is a gamble. Everyone sees it happen, but never who did it. If you die, the Devil steals the miracles you have left.' },
+  villager:  { name: 'Villager',   desc: 'You have no night power. Debate, read the scores and vote out the mafia. Protect the Messiah: if they die, the Devil steals their miracles.' }
 };
 // Each miracle works once per game. PAWN: how a resurrected townsperson can come back.
 const PAWN = { chance: 0.5, ordersToFree: 2 };
@@ -19,6 +19,14 @@ const MIRACLES = {
   blood:        { name: 'Blood moon',   desc: 'The table must vote out two people this round.' },
   holy:         { name: 'Holy night',   desc: 'A coin flip: next night, either nobody can die or nobody can be saved.' },
   seance:       { name: 'S\u00e9ance',      desc: 'Every ghost whisper sent this round gets through, true or false.' }
+};
+// The same miracles in the Devil's hands, once the Messiah is dead. Only his tablet says so.
+const STOLEN = {
+  resurrection: 'A dead townsperson returns, always as your mafia\u2019s pawn.',
+  vision: 'Everyone sees three names and believes one is mafia. All three are innocent.',
+  blood: 'The table must vote out two people this round. Pick a moment when they suspect the innocent.',
+  holy: 'Next night, nobody can be saved.',
+  seance: 'Every whisper gets through, and you add a lie in the voice of each ghost.'
 };
 const WARN = {
   heat: 'People are turning on you. You could be out next.',
@@ -62,8 +70,15 @@ function updateFile(g, rnd = Math.random) {
 }
 
 // ---------- The Messiah ----------
+// The power starts with the Messiah, but can pass to a Son of God, or to the Devil
+const hasPower = (g, p) => g.bearer ? g.bearer === p.id : p.role === 'messiah';
+const bearer = g => g.players.find(p => hasPower(g, p));
+const stolen = g => { const p = bearer(g); return g.bearer === 'devil' || !!(p && !p.alive && !p.rising); };
+// Whoever carries the power is never brought back by the Devil, and he only raises people he can use
+const raisable = g => g.players.filter(p => !p.alive && !p.rising && p.role !== 'mafia' && !hasPower(g, p));
 function possible(g, kind) {
   if ((g.used || []).includes(kind)) return false;
+  if (kind === 'resurrection' && stolen(g)) return raisable(g).length > 0 && alive(g).some(p => p.role === 'mafia');
   if (kind === 'resurrection' || kind === 'seance') return g.players.some(p => !p.alive);
   if (kind === 'vision') return alive(g).length >= 6 && alive(g).some(p => p.role === 'mafia');
   if (kind === 'blood') return alive(g).length >= 5;
@@ -71,44 +86,76 @@ function possible(g, kind) {
 }
 function chooseMiracle(g, id, kind, target) {
   const p = byId(g, id);
-  if (!p || !p.alive || p.role !== 'messiah' || !g.open || !g.offer || g.choice) return false;
+  if (!p || !p.alive || !hasPower(g, p) || !g.open || !g.offer || g.choice) return false;
   if (kind === 'pass') { g.choice = { kind }; note(g, 'messiah', p.name + ' let the miracle pass.'); endIfDone(g); return true; }
+  if (kind === 'heir') {
+    const t = byId(g, target);
+    if (g.passed || !t || !t.alive || t === p) return false;
+    g.passed = true; g.choice = { kind, by: id, target };
+    note(g, 'messiah', p.name + ' named ' + t.name + ' the Son of God.', t.role === 'mafia' ? t.name + ' is mafia, so ' + p.name + ' dies when the round ends and the power is yours.' : 'The power passes when the round ends.');
+    endIfDone(g); return true;
+  }
   if (!g.offer.includes(kind)) return false;
   if (kind === 'resurrection') { const t = byId(g, target); if (!t || t.alive) return false; }
   g.choice = { kind, by: id, target: kind === 'resurrection' ? target : null };
   endIfDone(g);
   return true;
 }
-// The vote ends once everyone has voted and the Messiah has decided. Then the miracle lands.
+// Settled when the round ends, so the Messiah can't use the answer to expose a mafia
+function settleHeir(g) {
+  const c = g.choice;
+  if (!c || c.kind !== 'heir') return null;
+  const p = byId(g, c.by), t = byId(g, c.target);
+  if (t.role === 'mafia') {
+    g.bearer = 'devil'; t.tempted = p.name;
+    if (!p.alive) return null;
+    p.alive = false; p.diedRound = g.round; p.how = 'trusted a mafia with the power'; note(g, 'ghost', p.name + ' trusted a mafia with the power and died.');
+    return p;
+  }
+  g.bearer = t.id; p.gave = t.name;
+  note(g, 'messiah', t.alive ? t.name + ' is the Son of God and carries the miracles now.' : t.name + ' died before the power reached them, so it is yours.');
+  return null;
+}
+// The Devil chooses from everything the Messiah left behind
+function chooseStolen(g, kind, target) {
+  if (!stolen(g) || !g.open || !g.offer || g.choice) return false;
+  if (kind !== 'pass' && !g.offer.includes(kind)) return false;
+  if (kind === 'resurrection' && !raisable(g).some(p => p.id === target)) return false;
+  g.choice = kind === 'pass' ? { kind } : { kind, stolen: true, target: kind === 'resurrection' ? target : null };
+  endIfDone(g);
+  return true;
+}
+// The vote ends once everyone has voted and the Messiah, or the Devil in their place, has decided. Then the miracle lands.
 function endIfDone(g) {
-  const m = alive(g).find(p => p.role === 'messiah');
-  if (g.open && alive(g).every(p => g.open.votes[p.id]) && (!m || g.choice || !g.offer.length)) endBallot(g);
+  const m = stolen(g) || alive(g).some(p => hasPower(g, p));
+  if (g.open && alive(g).every(p => g.open.votes[p.id]) && (!m || g.choice || (!g.offer.length && (stolen(g) || g.passed)))) endBallot(g);
 }
 function endBallot(g, rnd = Math.random) { closeBallot(g); performMiracle(g, rnd); giveTask(g, rnd); }
 function performMiracle(g, rnd) {
   const c = g.choice;
-  if (!c || c.kind === 'pass' || c.done || !byId(g, c.by).alive || !possible(g, c.kind)) return;
+  if (!c || c.kind === 'pass' || c.kind === 'heir' || c.done || (!c.stolen && !byId(g, c.by).alive) || !possible(g, c.kind)) return;
   c.done = true; g.landed = true;
   (g.used = g.used || []).push(c.kind);
-  const a = g.active = { kind: c.kind };
+  const a = g.active = { kind: c.kind, stolen: !!c.stolen };
   if (c.kind === 'blood') a.text = 'The table must vote out two people this round.';
   if (c.kind === 'seance') a.text = 'Every ghost whisper sent this round will get through.';
-  if (c.kind === 'holy') { a.text = 'Next night, either nobody can die or nobody can be saved.'; g.holy = rnd() < 0.5 ? 'safe' : 'exposed'; }
+  if (c.kind === 'holy') { a.text = 'Next night, either nobody can die or nobody can be saved.'; g.holy = !c.stolen && rnd() < 0.5 ? 'safe' : 'exposed'; }
   if (c.kind === 'vision') {
-    const m = shuffle(alive(g).filter(p => p.role === 'mafia'), rnd)[0];
-    const rest = shuffle(alive(g).filter(p => p !== m), rnd).slice(0, 2);
-    a.text = 'At least one of these is mafia: ' + shuffle([m, ...rest], rnd).map(p => p.name).join(', ') + '.';
+    const m = shuffle(alive(g).filter(p => p.role === 'mafia'), rnd)[0], good = shuffle(alive(g).filter(p => p.role !== 'mafia'), rnd);
+    const names = c.stolen ? good.slice(0, 3) : [m, ...shuffle(alive(g).filter(p => p !== m), rnd).slice(0, 2)];
+    a.text = 'At least one of these is mafia: ' + shuffle(names, rnd).map(p => p.name).join(', ') + '.';
   }
   if (c.kind === 'resurrection') {
     const p = byId(g, c.target);
     p.alive = true; p.score = RULES.start; p.trend = 0; p.returned = true; p.inbox = [];
     if (p.rising) { p.rising = false; p.deal = true; }
     a.text = p.name + ' has returned from the dead.';
-    if (p.role !== 'mafia' && rnd() < PAWN.chance) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
+    if (p.role !== 'mafia' && (c.stolen || rnd() < PAWN.chance)) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
   }
-  const secret = c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
+  const secret = c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : c.stolen ? 'Nobody can be saved.' : 'The coin says nobody can be saved.')
+    : c.kind === 'vision' && c.stolen ? 'It is a lie. All three are innocent.'
     : c.kind === 'resurrection' ? nameOf(g, c.target) + (g.pawn ? ' came back as the mafia\u2019s pawn.' : byId(g, c.target).role === 'mafia' ? ' is still mafia.' : ' came back free.') : null;
-  note(g, c.kind, nameOf(g, c.by) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
+  note(g, c.kind, (c.stolen ? 'The Devil' : nameOf(g, c.by)) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
 }
 
 // ---------- The deal with the devil: offered to everyone, first to accept takes it, and owes a task ----------
@@ -136,13 +183,13 @@ function reachDeal(g, id) {
   const p = byId(g, id), w = livePawn(g);
   if (!g.deal || g.deal.state !== 'open' || !p || !p.alive || (w && w.id === id) || g.deal.hands.includes(id)) return false;
   g.deal.hands.push(id);
-  note(g, p.role === 'messiah' ? 'messiah' : 'devil', p.name + ' reached for the deal' + (p.role === 'messiah' ? ', but the Messiah can\u2019t take it.' : p.role === 'mafia' ? ', but villagers come first.' : '.'));
+  note(g, hasPower(g, p) ? 'messiah' : 'devil', p.name + ' reached for the deal' + (hasPower(g, p) ? ', but the Messiah can\u2019t take it.' : p.role === 'mafia' ? ', but villagers come first.' : '.'));
   return true;
 }
 // The first townsperson to reach gets it. If none did, the first mafia who reached. If nobody did, any mafia.
 function closeDeal(g, rnd = Math.random) {
   if (!g.deal || g.deal.state !== 'open') return false;
-  const hands = g.deal.hands.map(id => byId(g, id)).filter(q => q.alive), p = hands.find(q => q.role !== 'mafia' && q.role !== 'messiah');
+  const hands = g.deal.hands.map(id => byId(g, id)).filter(q => q.alive), p = hands.find(q => q.role !== 'mafia' && !hasPower(g, q));
   const m = hands.find(q => q.role === 'mafia') || shuffle(alive(g).filter(q => q.role === 'mafia'), rnd)[0];
   if (p) {
     g.deal = { state: 'taken', by: p.id, took: g.round, due: g.round + (rnd() < 0.5 ? 0 : 1), done: null };
@@ -232,7 +279,8 @@ function settlePawn(g) {
 function openBallot(g, rnd = Math.random) {
   // Two choices a round. Resurrection is always one of them once somebody has died.
   closeDeal(g, rnd);
-  if (!g.offer) g.offer = shuffle(Object.keys(MIRACLES).filter(k => possible(g, k)), rnd)
+  if (stolen(g)) { if (!g.choice) g.offer = Object.keys(MIRACLES).filter(k => possible(g, k)); }
+  else if (!g.offer) g.offer = shuffle(Object.keys(MIRACLES).filter(k => possible(g, k)), rnd)
     .sort((a, b) => (b === 'resurrection') - (a === 'resurrection')).slice(0, 2);
   g.open = { id: (g.ballotSeq = (g.ballotSeq || 0) + 1), votes: {} };
 }
@@ -354,6 +402,12 @@ function nextRound(g, rnd = Math.random) {
   shuffle(sent, rnd).slice(0, seance ? sent.length : g.players.length >= 9 ? 2 : 1).forEach(p => {
     byId(g, p.whisper.to).inbox.push(p.whisper.text); p.whisper.heard = true;
   });
+  if (seance && g.active.stolen) g.players.filter(p => !p.alive).forEach(ghost => {   // lies in dead voices
+    const to = shuffle(alive(g).filter(p => p.role !== 'mafia'), rnd)[0], who = to && shuffle(alive(g).filter(p => p.role !== 'mafia' && p !== to), rnd)[0];
+    if (!who) return;
+    const t = who.name + (rnd() < 0.5 ? ' is mafia.' : ' killed me.');
+    to.inbox.push(t); note(g, 'devil', 'The Devil whispered to ' + to.name + ' as a ghost: \u201c' + t + '\u201d', 'It is a lie.');
+  });
   g.players.filter(p => !p.alive && p.whisper).forEach(p => note(g, 'seance', p.name + ' whispered to ' + nameOf(g, p.whisper.to) + ': \u201c' + p.whisper.text + '\u201d', p.whisper.heard ? 'It got through.' : 'It was lost.'));
   g.players.forEach(p => {
     p.inbox = shuffle(p.inbox, rnd);
@@ -363,7 +417,7 @@ function nextRound(g, rnd = Math.random) {
   if (!g.holy) g.active = null;
   g.players.forEach(p => { p.freed = false; });
   g.players.forEach(p => { p.byDeal = false; p.bluff = null; });
-  const risen = riseAgain(g), fallen = [settleDeal(g), settlePawn(g)].filter(Boolean);
+  const risen = riseAgain(g), fallen = [settleHeir(g), settleDeal(g), settlePawn(g)].filter(Boolean);
   g.round++;
   newRound(g);
   return { fallen, risen, deal: openDeal(g) };
@@ -392,15 +446,19 @@ function viewFor(g, id) {
     if (x && me.alive) {
       if (x.by === id) v.deal = x.state === 'task' ? { is: 'task', text: x.text } : { is: 'holder' };
       else if (x.state === 'open') {
-        if (!(livePawn(g) && g.pawn.id === id)) v.deal = { is: !x.hands.includes(id) ? 'open' : me.role === 'messiah' ? 'messiah' : 'waiting', left: Math.max(0, (x.until || 0) - Date.now()) };
+        if (!(livePawn(g) && g.pawn.id === id)) v.deal = { is: !x.hands.includes(id) ? 'open' : hasPower(g, me) ? 'messiah' : 'waiting', left: Math.max(0, (x.until || 0) - Date.now()) };
       }
       else if (x.state === 'task' && x.warn === id) v.deal = { is: 'suspect' };
       else if (x.took === g.round) v.deal = { is: 'gone' };
     }
     if (me.alive && me.role === 'detective' && g.file) v.file = g.file.map(x => ({ name: nameOf(g, x), alive: byId(g, x).alive }));
-    v.active = g.active || null;
+    v.active = g.active ? { kind: g.active.kind, text: g.active.text } : null;   // never says whose miracle it was
+    v.stolen = !me.alive && (g.bearer === 'devil' ? me.role === 'messiah' : hasPower(g, me));
     const w = livePawn(g);
-    if (me.alive && me.role === 'messiah' && g.open) v.miracle = { offer: g.offer || [], choice: g.choice };
+    if (me.alive && hasPower(g, me) && g.open) v.miracle = { offer: g.offer || [], choice: g.choice, heir: !g.passed };
+    v.power = g.choice && g.choice.kind === 'heir' && g.choice.by === id ? { is: 'passing', name: nameOf(g, g.choice.target) }
+      : me.role === 'mafia' ? (me.tempted ? { is: 'tempted', name: me.tempted } : null)
+      : g.bearer === id ? { is: 'son' } : me.gave ? { is: 'gave', name: me.gave } : null;
     if (me.alive && me.returned) v.back = w && w.id === id ? { pawn: true, order: w.order, left: PAWN.ordersToFree - w.obeyed } : { pawn: false, freed: !!me.freed };
     if (w && me.alive && me.role === 'mafia') v.pawn = { id: w.id, name: byId(g, w.id).name, order: w.order, open: asked(g) };
   }
@@ -411,4 +469,4 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };

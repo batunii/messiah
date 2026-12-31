@@ -26,9 +26,10 @@ for(let g=1;g<=GAMES;g++){
   await god.getByRole('button',{name:/^Ask everyone/}).click();
   for(const x of s.p){const p=ph[x.n];if(!x.a){assert(!(await p.evaluate(()=>V.ballot)));continue}
    await p.waitForSelector('text=Who is mafia?');const c=p.locator('.vote .chip');assert.equal(await c.count(),s.p.filter(q=>q.a).length-1);await c.nth(Math.floor(Math.random()*await c.count())).click();await press(p,'Lock in vote');await p.waitForFunction(()=>!V.ballot||V.ballot.voted)}
-  const before=await god.evaluate(()=>G.flashes),m=s.p.find(x=>x.r==='messiah'&&x.a);
-  if(m&&await ph[m.n].evaluate(()=>!!(V.miracle&&!V.miracle.choice&&V.miracle.offer.length))){const p=ph[m.n],o=p.locator('.stack .chip');await o.nth(Math.floor(Math.random()*await o.count())).click();
-   if(await p.getByText('Who comes back?').count()){await p.locator('.omen .big .chip').first().click()}await press(p,'Perform miracle')}
+  const before=await god.evaluate(()=>G.flashes),pw=await god.evaluate(()=>(bearer(G)||{}).name),m=s.p.find(x=>x.n===pw&&x.a);
+  if(m&&await ph[m.n].evaluate(()=>!!(V.miracle&&!V.miracle.choice))){const p=ph[m.n],o=p.locator('.stack .chip');await o.nth(Math.floor(Math.random()*await o.count())).click();
+   if(await p.getByText('Who comes back?').count()){await p.locator('.omen .big .chip').first().click()}if(await p.getByText('Who carries your power?').count()){await p.locator('.omen .big .chip').nth(Math.floor(Math.random()*await p.locator('.omen .big .chip').count())).click();await press(p,'Pass on my power');log.push('SON OF GOD')}else await press(p,'Perform miracle')}
+  if(await god.evaluate(()=>!!canSteal())){const o=god.locator('.stolen .stack .chip');await o.nth(Math.floor(Math.random()*await o.count())).click();if(await god.getByText('Who becomes your pawn?').count())await god.locator('.stolen .big .chip').first().click();await press(god,'Use it');log.push('STOLEN')}
   await god.waitForFunction(()=>!G.open);
   if(await god.evaluate(()=>G.flashes)>before){await flash();log.push('MIRACLE '+await god.evaluate(()=>G.active?G.active.kind+(G.pawn?' (pawn)':''):'?'))}s=await st();if(s.phase==='over')break;
   if(await god.evaluate(()=>!!livePawn(G))){const q=ph[s.p.find(x=>x.r==='mafia'&&x.a).n];await q.waitForSelector('text=is your pawn');await q.fill('#o','Defend someone');await press(q,'Send order');await god.waitForSelector('text=Did they follow');const v=pick(['Followed','Not followed']);await press(god,v);log.push('order '+v)}
