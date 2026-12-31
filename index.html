@@ -2449,7 +2449,7 @@ const asked = g => !!g.open || g.ballots.length > 0;
 // ---------- The detective: a case file with at least one mafia in it, and a vote that counts twice ----------
 const weight = (g, id) => byId(g, id).role === 'detective' ? 2 : 1;
 const tally = (g, votes) => Object.entries(votes).reduce((n, [v, t]) => { n[t] = (n[t] || 0) + weight(g, v); return n; }, {});
-const fileSize = n => n >= 12 ? 5 : n >= 9 ? 4 : 3;   // more players, more names
+const fileSize = n => n >= 12 ? 5 : n >= 8 ? 4 : 3;   // more players, more names
 // A new file opens when the old one runs thin or its mafia are gone
 function updateFile(g, rnd = Math.random) {
   const d = alive(g).find(p => p.role === 'detective'), mafia = alive(g).filter(p => p.role === 'mafia');

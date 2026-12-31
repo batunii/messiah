@@ -16,7 +16,7 @@ A phone companion for in-person Mafia. The Devil runs the game from a tablet, pl
 The Messiah is on the town's side. Once a round, during the suspicion vote, they can perform one of two offered miracles. It lands when the vote closes, and each works once per game.
 
 - **Resurrection:** a dead player returns. If they're from the town, a coin flip decides whether they come back free or as the mafia's pawn.
-- **Vision:** everyone sees three names, and at least one is mafia. Only in games dealt with 9 or more players and 2 or more mafia.
+- **Vision:** everyone sees three names, and at least one is mafia. Only in games dealt with 8 or more players and 2 or more mafia.
 - **Blood moon:** the table votes out two people this round.
 - **Holy night:** next night, either nobody can die or nobody can be saved.
 - **Séance:** every ghost whisper sent this round gets through.
@@ -29,7 +29,7 @@ A pawn keeps their own side but gets orders from the mafia. The Devil tells the 
 
 ## The detective
 
-The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. While at least 4 names are left, a Vision crosses off an innocent one. A Vision from the Devil crosses off a mafia, and looks the same. Their suspicion vote also counts twice, which only the Devil and the detective know.
+The detective has a private case file: 3 names with up to 7 players, 4 with 8 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. While at least 4 names are left, a Vision crosses off an innocent one. A Vision from the Devil crosses off a mafia, and looks the same. Their suspicion vote also counts twice, which only the Devil and the detective know.
 
 ## The Devil
 

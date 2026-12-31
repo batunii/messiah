@@ -53,7 +53,7 @@ for(const n of ['Cara','Dev','Eve']){await phone(p,n);assert((await dev(p)).incl
 await p.evaluate(()=>{for(const q of alive(G))act(q,{t:'vote',target:alive(G).find(x=>x!==q).id,ballot:G.open.id});goNext()});assert(!(await p.evaluate(()=>G.deal&&G.deal.state==='open')),'offered twice');
 // The detective: a private file with a mafia in it, a double vote, and a new file once that mafia is gone
 p=await start();await phone(p,'Eve');assert(!(await dev(p)).includes('case file'),'file shows without the role');await press(p,'Show my role');assert((await dev(p)).includes('Your case file'));await snap(p,'detective-file');
-assert(await p.evaluate(()=>G.file.length===3&&G.file.some(x=>byId(G,x).role==='mafia')&&!G.file.includes(I('Eve').id)));for(const n of ['Asha','Cara'])assert(!(await p.evaluate(n=>'file' in viewFor(G,I(n).id),n)));
+assert(await p.evaluate(()=>G.file.length===4&&G.file.some(x=>byId(G,x).role==='mafia')&&!G.file.includes(I('Eve').id)));for(const n of ['Asha','Cara'])assert(!(await p.evaluate(n=>'file' in viewFor(G,I(n).id),n)));
 await p.evaluate(()=>{quiet();ask();for(const q of alive(G))act(q,{t:'vote',target:(q.name==='Eve'?I('Dev'):q.name==='Gus'?I('Cara'):I('Gus')).id,ballot:G.open.id})});assert((await p.evaluate(()=>G.log.find(e=>e.kind==='vote').text)).includes('Dev 2'));
 await p.evaluate(()=>{G.file=[I('Ben').id,I('Cara').id,I('Dev').id];voteOut(I('Ben').id);goNext()});assert(await p.evaluate(()=>G.file.includes(I('Asha').id)&&!G.file.includes(I('Ben').id)),'no new file');
 // The last mafia wears it: the game goes on through a night with no mafia
