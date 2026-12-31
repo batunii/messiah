@@ -34,7 +34,7 @@ await p.evaluate(()=>{['mafia','mafia','messiah','doctor','detective','worker','
 const phone=async n=>{await p.evaluate(n=>{ui.phone=G.players.find(q=>q.name===n).id;ui.mine=ui.phone;drawHost()},n)};
 const snap=async n=>{seen.add(n);await p.locator('.device').screenshot({path:`test/shots/${n}.png`})};
 for(const n of ['Asha','Cara','Dev','Eve','Finn','Gus']){await phone(n);await press(p,'Show my role');await snap('role-'+await p.evaluate(()=>byId(G,ui.phone).role))}
-await p.evaluate(()=>{const f=n=>G.players.find(q=>q.name===n).id;recordNight({killer:f('Asha'),target:f('Gus')});ask();G.offer=['resurrection','vision'];hideFlash();Math.random=()=>.1;sync()});await hide(p);
+await p.evaluate(()=>{const f=n=>G.players.find(q=>q.name===n).id;recordNight({killer:f('Asha'),target:f('Gus')});ask();G.offer=['resurrection','holy'];hideFlash();Math.random=()=>.1;sync()});await hide(p);
 await phone('Hana');await snap('phone-vote');await p.locator('.vote .chip').first().click();await press(p,'Lock in vote');await p.waitForSelector('text=Your vote is in');
 await phone('Gus');await snap('phone-ghost');await p.locator('.ghost .big .chip').first().click();await p.fill('#w','Bring me back');await press(p,'Send whisper');await p.waitForSelector('.sent');
 await phone('Cara');await p.locator('.stack .chip').first().click();await p.locator('.omen .big .chip').first().click();await snap('phone-miracle');await press(p,'Perform miracle');

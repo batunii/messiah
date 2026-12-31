@@ -15,7 +15,7 @@ const ROLES = {
 const PAWN = { chance: 0.5, ordersToFree: 2 };
 const MIRACLES = {
   resurrection: { name: 'Resurrection', desc: 'Bring back a dead player. They may return as the mafia\u2019s pawn.' },
-  vision:       { name: 'Vision',       desc: 'Everyone sees three names. At least one is mafia. In bigger groups, it also clears someone for the detective.' },
+  vision:       { name: 'Vision',       desc: 'Everyone sees three names. At least one is mafia. It may also clear someone for the detective.' },
   blood:        { name: 'Blood moon',   desc: 'The table must vote out two people this round.' },
   holy:         { name: 'Holy night',   desc: 'A coin flip: next night, either nobody can die or nobody can be saved.' },
   seance:       { name: 'S\u00e9ance',      desc: 'Every ghost whisper sent this round gets through, true or false.' }
@@ -23,7 +23,7 @@ const MIRACLES = {
 // The same miracles in the Devil's hands, once the Messiah is dead. Only his tablet says so.
 const STOLEN = {
   resurrection: 'A dead townsperson returns, always as your mafia\u2019s pawn.',
-  vision: 'Everyone sees three names and believes one is mafia. All three are innocent. In bigger groups, it also clears a real mafia for the detective.',
+  vision: 'Everyone sees three names and believes one is mafia. All three are innocent. It may also clear a real mafia for the detective.',
   blood: 'The table must vote out two people this round. Pick a moment when they suspect the innocent.',
   holy: 'Next night, nobody can be saved.',
   seance: 'Every whisper gets through, and you add a lie in the voice of each ghost.'
@@ -89,7 +89,11 @@ const bearer = g => g.players.find(p => hasPower(g, p));
 const stolen = g => { const p = bearer(g); return g.bearer === 'devil' || !!(p && !p.alive && !p.rising); };
 // Whoever carries the power is never brought back by the Devil, and he only raises people he can use
 const raisable = g => g.players.filter(p => !p.alive && !p.rising && p.role !== 'mafia' && !hasPower(g, p));
+// Vision needs a table big enough for a 4-name case file, and at least 2 mafia. This looks at how the game was
+// dealt, not who is alive, or a missing Vision would tell the Messiah that a mafia had died.
+const inGame = (g, kind) => kind !== 'vision' || (fileSize(g.players.length) >= CLEAR_FROM && g.players.filter(p => p.role === 'mafia').length >= 2);
 function possible(g, kind) {
+  if (!inGame(g, kind)) return false;
   if ((g.used || []).includes(kind)) return false;
   if (kind === 'resurrection' && stolen(g)) return raisable(g).length > 0 && alive(g).some(p => p.role === 'mafia');
   if (kind === 'resurrection' || kind === 'seance') return g.players.some(p => !p.alive);
@@ -484,4 +488,4 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { inGame, possible, clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };

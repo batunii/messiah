@@ -16,7 +16,7 @@ A phone companion for in-person Mafia. The Devil runs the game from a tablet, pl
 The Messiah is on the town's side. Once a round, during the suspicion vote, they can perform one of two offered miracles. It lands when the vote closes, and each works once per game.
 
 - **Resurrection:** a dead player returns. If they're from the town, a coin flip decides whether they come back free or as the mafia's pawn.
-- **Vision:** everyone sees three names, and at least one is mafia.
+- **Vision:** everyone sees three names, and at least one is mafia. Only in games dealt with 9 or more players and 2 or more mafia.
 - **Blood moon:** the table votes out two people this round.
 - **Holy night:** next night, either nobody can die or nobody can be saved.
 - **Séance:** every ghost whisper sent this round gets through.

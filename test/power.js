@@ -16,7 +16,7 @@ const vote=(p,m)=>p.evaluate(m=>{ask();for(const q of alive(G))act(q,{t:'vote',t
 const next=async p=>{await p.evaluate(()=>goNext());await clear(p)};
 const clean=p=>p.evaluate(()=>G.players.every(q=>!/"stolen":true|bearer|"by"/.test(JSON.stringify({...viewFor(G,q.id),stolen:0}))));
 // The Messiah dies at night; the vote waits for the Devil; each stolen miracle does its worst
-let p=await start();await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));await clear(p);await vote(p);
+let p=await start();await p.evaluate(()=>{addBot(G,'villager');addBot(G,'villager')});await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));await clear(p);await vote(p);
 assert(await p.evaluate(()=>!!G.open),'vote should wait for the Devil');await p.waitForSelector('text=Your stolen miracle');await p.locator('.first').screenshot({path:'test/shots/stolen-pick.png'});
 await p.locator('.stolen .chip',{hasText:'Vision'}).click();await press(p,'Use it');await clear(p);
 assert(await p.evaluate(()=>{const t=G.active.text;return /At least one of these is mafia/.test(t)&&!/Asha|Ben/.test(t)}),'vision must lie');assert(await clean(p));
@@ -42,7 +42,8 @@ assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'true|false');c
 await p.evaluate(()=>goNext());assert((await p.textContent('#flash')).includes('Cara has died'));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'false|true');
 await phone(p,'Ben');assert((await dev(p)).includes('Cara was the Messiah'));await snap(p,'son-mafia');await phone(p,'Cara');assert((await dev(p)).includes('The Devil has your miracles'));
 // Vision clears a name only from a long case file; the Devil's clears a mafia, and the phone can't tell
-p=await start();assert.equal(await p.evaluate(()=>{const n=G.file.length;clearName(G,false,Math.random);return n+'|'+(G.cleared||[]).length}),'3|0','small games are unchanged');
+p=await start();assert.equal(await p.evaluate(()=>{const n=G.file.length;clearName(G,false,Math.random);return n+'|'+(G.cleared||[]).length}),'3|0');
+assert.equal(await p.evaluate(()=>{const has=()=>possible(G,'vision');const o=[has()];addBot(G,'villager');o.push(has());I('Ben').role='villager';o.push(has());I('Ben').role='mafia';I('Ben').alive=false;o.push(has());return o.join()}),'false,true,false,true','8 players; 9; 9 with one mafia; 9 with one of two mafia dead');
 for(const lie of [false,true]){p=await start();await p.evaluate(()=>{addBot(G,'villager');addBot(G,'villager');G.file=null;updateFile(G);quiet();hideFlash()});assert.equal(await p.evaluate(()=>G.file.length),4);
 if(lie){await p.evaluate(()=>{I('Cara').alive=false;I('Cara').how='killed at night';I('Cara').diedRound=1;G.file=['Asha','Dev','Gus','Hana'].map(n=>I(n).id)})}
 await p.evaluate(()=>{ask();if(!stolen(G))G.offer=['vision','holy'];for(const q of alive(G))act(q,{t:'vote',target:alive(G).find(x=>x!==q).id,ballot:G.open.id});stolen(G)?chooseStolen(G,'vision'):act(I('Cara'),{t:'miracle',kind:'vision'});sync()});await clear(p);
