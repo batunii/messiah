@@ -27,16 +27,16 @@ const WARN = {
 
 const alive = g => g.players.filter(p => p.alive);
 const byId = (g, id) => g.players.find(p => p.id === id);
-const mafiaLeft = g => alive(g).filter(p => p.role === 'mafia').length;
 
 // Everything that happens, for God's eyes. Players only receive it once the game is over.
 const nameOf = (g, id) => byId(g, id).name;
 function note(g, kind, text, more) { (g.log = g.log || []).push({ r: g.round, kind, text, more: more || null }); }
 
 function winner(g) {
-  const m = mafiaLeft(g);
+  // Someone the devil is about to bring back still counts
+  const l = g.players.filter(p => p.alive || p.rising), m = l.filter(p => p.role === 'mafia').length;
   if (m === 0) return 'town';
-  return m >= alive(g).length - m ? 'mafia' : null;
+  return m >= l.length - m ? 'mafia' : null;
 }
 
 function newRound(g) { g.ballots = []; g.open = null; g.night = null; g.outs = []; g.offer = null; g.choice = null; }
@@ -47,7 +47,7 @@ const asked = g => !!g.open || g.ballots.length > 0;
 function possible(g, kind) {
   if ((g.used || []).includes(kind)) return false;
   if (kind === 'resurrection' || kind === 'seance') return g.players.some(p => !p.alive);
-  if (kind === 'vision') return alive(g).length >= 6;
+  if (kind === 'vision') return alive(g).length >= 6 && alive(g).some(p => p.role === 'mafia');
   if (kind === 'blood') return alive(g).length >= 5;
   return true;
 }
@@ -66,7 +66,7 @@ function endIfDone(g) {
   const m = alive(g).find(p => p.role === 'messiah');
   if (g.open && alive(g).every(p => g.open.votes[p.id]) && (!m || g.choice || !g.offer.length)) endBallot(g);
 }
-function endBallot(g, rnd = Math.random) { closeBallot(g); performMiracle(g, rnd); }
+function endBallot(g, rnd = Math.random) { closeBallot(g); performMiracle(g, rnd); giveTask(g, rnd); }
 function performMiracle(g, rnd) {
   const c = g.choice;
   if (!c || c.kind === 'pass' || c.done || !byId(g, c.by).alive || !possible(g, c.kind)) return;
@@ -84,12 +84,77 @@ function performMiracle(g, rnd) {
   if (c.kind === 'resurrection') {
     const p = byId(g, c.target);
     p.alive = true; p.score = RULES.start; p.trend = 0; p.returned = true; p.inbox = [];
+    if (p.rising) { p.rising = false; p.deal = true; }
     a.text = p.name + ' has returned from the dead.';
     if (p.role !== 'mafia' && rnd() < PAWN.chance) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
   }
   const secret = c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
     : c.kind === 'resurrection' ? nameOf(g, c.target) + (g.pawn ? ' came back as the mafia\u2019s pawn.' : byId(g, c.target).role === 'mafia' ? ' is still mafia.' : ' came back free.') : null;
   note(g, c.kind, nameOf(g, c.by) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
+}
+
+// ---------- The deal with the devil: offered to everyone, first to accept takes it, and owes a task ----------
+const DEAL = { minAlive: 5, fromRound: 2, defendChance: 0.5 };
+const TASKS = [   // # is the least suspected other player
+  'Accuse # of being mafia, out loud.',
+  'Say out loud that you are the Messiah.',
+  'Say you know who the mafia is, but refuse to say who.',
+  'Keep your hand down in the show of hands, and don\u2019t explain why.',
+  'Tell the table that # is the mafia\u2019s pawn.'
+];
+function openDeal(g) {
+  if (g.deal || g.dealUsed || g.round < DEAL.fromRound || alive(g).length < DEAL.minAlive) return false;
+  g.deal = { state: 'open' };
+  note(g, 'devil', 'The devil offered everyone a deal.');
+  return true;
+}
+function takeDeal(g, id, rnd = Math.random) {
+  const p = byId(g, id), w = livePawn(g);
+  if (!g.deal || g.deal.state !== 'open' || !p || !p.alive || (w && w.id === id)) return false;
+  g.deal = { state: 'taken', by: id, took: g.round, due: g.round + (rnd() < 0.5 ? 0 : 1), done: null };
+  note(g, 'devil', p.name + ' made a deal with the devil.', 'Their task comes after the suspicion vote in round ' + g.deal.due + '.');
+  return true;
+}
+// Half the time the task is to defend the most suspected player. If that is the dealmaker, they unknowingly get a real mafia.
+function giveTask(g, rnd = Math.random) {
+  const x = g.deal;
+  if (!x || x.state !== 'taken' || g.round < x.due || !g.ballots.length || !byId(g, x.by).alive || g.outs.length >= outsAllowed(g)) return;
+  const n = {}; g.ballots.forEach(b => Object.values(b.votes).forEach(t => { n[t] = (n[t] || 0) + 1; }));
+  const l = shuffle(alive(g), rnd).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0)), others = l.filter(p => p.id !== x.by);
+  const self = l[0].id === x.by; let why = null;
+  x.state = 'task';
+  if (rnd() < DEAL.defendChance) {
+    const t = (self && others.find(p => p.role === 'mafia')) || others[0];
+    x.text = 'Defend ' + t.name + ', out loud.';
+    if (self) why = nameOf(g, x.by) + ' was the most suspected, so the devil chose ' + (t.role === 'mafia' ? 'a real mafia.' : 'someone else.');
+    else { x.warn = t.id; why = t.name + ' is the most suspected.'; }
+  } else x.text = shuffle(TASKS, rnd)[0].replace('#', others[others.length - 1].name);
+  note(g, 'devil', 'The devil told ' + nameOf(g, x.by) + ': \u201c' + x.text + '\u201d', why);
+}
+const dealPending = g => !!(g.deal && g.deal.state === 'task' && byId(g, g.deal.by).alive && g.deal.done === null);
+function settleDeal(g) {
+  const x = g.deal;
+  if (!x || x.state === 'open') return null;
+  const p = byId(g, x.by);
+  if (!p.alive) { g.deal = null; note(g, 'devil', p.name + ' died before finishing the deal, so the devil will offer it again.'); return null; }
+  if (x.state !== 'task') return null;
+  g.deal = null; g.dealUsed = true;
+  if (!x.done) { p.alive = false; p.diedRound = g.round; p.how = 'broke the devil\u2019s deal'; note(g, 'ghost', p.name + ' broke the deal and died.'); return p; }
+  p.deal = true;
+  note(g, 'devil', p.name + ' did the devil\u2019s task and will come back once from the dead.');
+  return null;
+}
+function useDeal(g, p) {
+  if (!p.deal) return;
+  p.deal = false; p.rising = true;
+  note(g, 'devil', 'The devil will bring ' + p.name + ' back next round.');
+}
+function riseAgain(g) {
+  return g.players.filter(p => p.rising).map(p => {
+    Object.assign(p, { rising: false, alive: true, trend: 0, delta: null, why: null, whisper: null, bet: null, byDeal: true });
+    note(g, 'devil', p.name + ' came back from the dead.');
+    return p;
+  });
 }
 
 // ---------- The pawn: mafia give the order, God reports it, the game decides ----------
@@ -108,7 +173,7 @@ function settlePawn(g) {
   if (!w) { g.pawn = null; return null; }
   if (!w.order) return null;
   const p = byId(g, w.id);
-  if (w.followed === false) { p.alive = false; p.diedRound = g.round; p.how = 'refused an order'; g.pawn = null; note(g, 'ghost', p.name + ' refused the order and died again.'); return p; }
+  if (w.followed === false) { p.alive = false; p.diedRound = g.round; p.how = 'refused an order'; g.pawn = null; useDeal(g, p); note(g, 'ghost', p.name + ' refused the order and died again.'); return p; }
   w.obeyed++; w.order = null; w.followed = null;
   if (w.obeyed >= PAWN.ordersToFree) { g.pawn = null; p.freed = true; }
   note(g, 'pawn', p.name + ' followed the order' + (g.pawn ? '. One more and they are free.' : ' and is now free.'));
@@ -117,6 +182,7 @@ function settlePawn(g) {
 
 function openBallot(g, rnd = Math.random) {
   // Two choices a round. Resurrection is always one of them once somebody has died.
+  if (g.deal && g.deal.state === 'open') { g.deal = null; note(g, 'devil', 'Nobody took the devil\u2019s deal. He will be back.'); }
   if (!g.offer) g.offer = shuffle(Object.keys(MIRACLES).filter(k => possible(g, k)), rnd)
     .sort((a, b) => (b === 'resurrection') - (a === 'resurrection')).slice(0, 2);
   g.open = { id: (g.ballotSeq = (g.ballotSeq || 0) + 1), votes: {} };
@@ -145,6 +211,7 @@ function kill(g, id, how) {
   closeBallot(g);
   p.alive = false; p.diedRound = g.round; p.how = how;
   if (how === 'voted out') note(g, 'ghost', p.name + ' was voted out.', 'They were ' + (p.role === 'mafia' ? 'mafia.' : 'innocent: ' + ROLES[p.role].name.toLowerCase() + '.'));
+  useDeal(g, p);
 }
 
 // n = { killer, target, doctor, worker, detective } (player ids; all but the killer may be null)
@@ -238,10 +305,11 @@ function nextRound(g, rnd = Math.random) {
   });
   if (!g.holy) g.active = null;
   g.players.forEach(p => { p.freed = false; });
-  const fallen = settlePawn(g);
+  g.players.forEach(p => { p.byDeal = false; });
+  const risen = riseAgain(g), fallen = [settleDeal(g), settlePawn(g)].filter(Boolean);
   g.round++;
   newRound(g);
-  return { fallen };
+  return { fallen, risen, deal: openDeal(g) };
 }
 
 // Exactly what one phone is allowed to know. Never includes that player's own score.
@@ -262,6 +330,14 @@ function viewFor(g, id) {
   if (g.phase === 'play' && me.alive && g.open) v.ballot = { id: g.open.id, voted: g.open.votes[id] || null };
   if (g.phase === 'play' && !me.alive) { v.whisper = me.whisper || null; v.bet = me.bet || null; }
   if (g.phase === 'play') {
+    const x = g.deal;
+    v.wears = !!me.deal; v.rising = !!me.rising; v.byDeal = !!me.byDeal;
+    if (x && me.alive) {
+      if (x.by === id) v.deal = x.state === 'task' ? { is: 'task', text: x.text } : { is: 'holder' };
+      else if (x.state === 'open') { if (!(livePawn(g) && g.pawn.id === id)) v.deal = { is: 'open' }; }
+      else if (x.state === 'task' && x.warn === id) v.deal = { is: 'suspect' };
+      else if (x.took === g.round) v.deal = { is: 'gone' };
+    }
     v.active = g.active || null;
     const w = livePawn(g);
     if (me.alive && me.role === 'messiah' && g.open) v.miracle = { offer: g.offer || [], choice: g.choice };
@@ -275,4 +351,4 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { TASKS, DEAL, openDeal, takeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };

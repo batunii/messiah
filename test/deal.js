@@ -1,0 +1,41 @@
+// Scripted run through the deal with the devil on one device, playing the phones by hand.
+const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),assert=require('assert');
+(async()=>{
+http.createServer((q,s)=>{s.setHeader('content-type','text/html');s.end(fs.readFileSync('index.html'))}).listen(9501,'127.0.0.1');
+const br=await chromium.launch({executablePath:'/usr/bin/google-chrome'}).catch(()=>chromium.launch()),errs=[];fs.mkdirSync('test/shots',{recursive:true});
+const start=async()=>{const c=await br.newContext({viewport:{width:390,height:844}});await c.addInitScript(()=>{window.MESSIAH_BOT_MS=1e9});const p=await c.newPage();p.setDefaultTimeout(8000);p.on('pageerror',e=>errs.push(e.message));
+ await p.goto('http://127.0.0.1:9501/');await p.click('text=Start a practice game');
+ await p.evaluate(()=>{['mafia','mafia','villager','doctor','detective','worker','villager','villager'].forEach((r,i)=>G.players[i].role=r);window.I=n=>G.players.find(q=>q.name===n);
+  window.votes=m=>{ask();for(const p of alive(G))act(p,{t:'vote',target:(m[p.name]?I(m[p.name]):alive(G).find(q=>q!==p)).id,ballot:G.open.id})};window.quiet=()=>recordNight({killer:null,target:null})});
+ await p.click('text=Send roles to phones');return p};
+const press=(p,t)=>p.getByRole('button',{name:t,exact:true}).click(),clear=async p=>{await p.waitForTimeout(400);await p.evaluate(()=>hideFlash());await p.waitForTimeout(400)};
+const phone=(p,n)=>p.evaluate(n=>{ui.phone=n&&I(n).id;ui.mine=ui.phone;drawHost()},n),dev=p=>p.locator('.device').textContent(),snap=(p,n)=>p.locator('.device').screenshot({path:`test/shots/${n}.png`});
+const all=n=>Object.fromEntries(['Asha','Ben','Cara','Dev','Eve','Finn','Gus','Hana'].filter(x=>x!==n).map(x=>[x,n]));
+// Round 1, then the race
+let p=await start();
+const every=await p.evaluate(()=>{const o=new Set();for(let i=0;i<300;i++){const g=JSON.parse(JSON.stringify(G));g.round=2;g.deal={state:'taken',by:g.players[2].id,due:2,done:null};openBallot(g);g.players.forEach((q,k)=>g.open.votes[q.id]=g.players[(k+1)%8].id);closeBallot(g);giveTask(g);o.add(g.deal.text.replace(/Asha|Ben|Dev|Eve|Finn|Gus|Hana/g,'X'));if(g.deal.text.includes('Cara'))o.add('SELF')}return[...o]});assert.equal(every.length,6,every.join('|'));await p.evaluate(m=>{quiet();votes(m)},all('Gus'));assert(!(await p.evaluate(()=>G.deal)),'too early');
+await p.evaluate(()=>goNext());await p.waitForTimeout(450);await p.screenshot({path:'test/shots/flash-deal.png'});assert((await p.textContent('#flash')).includes('first to accept'));await clear(p);
+await phone(p,'Cara');await snap(p,'deal-offer');await p.evaluate(()=>{Math.random=()=>.1});await press(p,'Take the deal');assert((await dev(p)).includes('You made the deal'));
+await p.evaluate(()=>act(I('Dev'),{t:'deal'}));assert.equal(await p.evaluate(()=>G.deal.by===I('Cara').id),true,'second person stole it');
+await phone(p,'Dev');assert((await dev(p)).includes('The deal is taken'));assert(!(await p.evaluate(()=>JSON.stringify(viewFor(G,I('Dev').id)))).includes('"by"'));
+// Task: defend the most suspected
+await p.evaluate(m=>{quiet();votes(m)},all('Gus'));await phone(p,'Cara');assert((await dev(p)).includes('Defend Gus, out loud.'));await snap(p,'deal-task');
+await phone(p,'Gus');assert((await dev(p)).includes('All eyes are on you'));await snap(p,'deal-suspect');await phone(p,null);await clear(p);
+assert(await p.getByRole('button',{name:'Next round'}).isDisabled());await p.evaluate(()=>voteOut(I('Hana').id));await clear(p);
+await press(p,'Did it');await p.locator('.first').screenshot({path:'test/shots/deal-god.png'});await press(p,'Next round');await clear(p);
+await phone(p,'Cara');assert((await dev(p)).includes('The devil owes you'));
+// Dies at night, comes back
+await p.evaluate(()=>{recordNight({killer:I('Asha').id,target:I('Cara').id})});await clear(p);assert((await dev(p)).includes('You will return'));await snap(p,'deal-dead');
+await p.evaluate(()=>{votes({});goNext()});assert((await p.textContent('#flash')).includes('Cara has returned'));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive&&!I('Cara').deal),true);
+await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));assert.equal(await p.evaluate(()=>I('Cara').alive||I('Cara').rising),false,'second death is final');
+// Stays quiet and dies; the most suspected holder gets a real mafia to defend
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.1;act(I('Cara'),{t:'deal'});quiet();votes(m)},all('Cara'));
+assert.equal(await p.evaluate(()=>G.players.find(q=>G.deal.text.includes(q.name)).role),'mafia');assert(!(await p.evaluate(()=>G.deal.warn)),'mafia must not be warned here');await clear(p);
+await press(p,'Did not');await press(p,'Next round');assert((await p.textContent('#flash')).includes('Cara has died'));assert.equal(await p.evaluate(()=>I('Cara').alive||!!G.deal),false);
+// Holder dies before the task: it is offered again
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.9;act(I('Cara'),{t:'deal'});quiet();votes(m);voteOut(I('Cara').id);goNext()},all('Gus'));assert.equal(await p.evaluate(()=>G.deal.state),'open');
+// The last mafia wears it: the game goes on through a night with no mafia
+p=await start();await p.evaluate(m=>{quiet();votes(m);voteOut(I('Ben').id);goNext();I('Asha').deal=true;voteOut(I('Asha').id)},all('Gus'));assert.equal(await p.evaluate(()=>G.phase),'play');assert((await p.textContent('#flash')).includes('Mafia still remains'));await clear(p);
+await press(p,'Record the night');await p.waitForSelector('text=No mafia are alive');for(const r of await p.locator('.pick').all())await r.getByRole('button',{name:'Nobody',exact:true}).click();await press(p,'Record the night');await clear(p);
+await p.evaluate(()=>{votes({});goNext()});assert.equal(await p.evaluate(()=>I('Asha').alive&&G.phase),'play');await p.evaluate(()=>voteOut(I('Asha').id));assert.equal(await p.evaluate(()=>G.winner),'town');
+assert.deepEqual(errs,[]);console.log('Deal with the devil rules pass');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

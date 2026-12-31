@@ -34,9 +34,11 @@ for(let g=1;g<=GAMES;g++){
   if(await god.evaluate(()=>!!livePawn(G))){const q=ph[s.p.find(x=>x.r==='mafia'&&x.a).n];await q.waitForSelector('text=is your pawn');await q.fill('#o','Defend someone');await press(q,'Send order');await god.waitForSelector('text=Did they follow');const v=pick(['Followed','Not followed']);await press(god,v);log.push('order '+v)}
   await press(god,'Eliminate someone');const out=pick(s.p.filter(q=>q.a)).n;await press(god,out);await press(god,'Eliminate '+out);await flash();s=await st();log.push(out+' out');if(s.phase==='over')break;
   if(await god.getByRole('button',{name:'Eliminate a second person'}).count()){await press(god,'Eliminate a second person');const o2=pick(s.p.filter(q=>q.a)).n;await press(god,o2);await press(god,'Eliminate '+o2);await flash();s=await st();log.push(o2+' out too');if(s.phase==='over')break}
-  if(await god.getByText('First, say whether').count())await press(god,'Followed');
+  if(await god.evaluate(()=>orderPending(G)))await press(god,'Followed');
   for(const x of s.p.filter(q=>!q.a)){const p=ph[x.n];await p.waitForSelector('text=You’re a ghost');await p.locator('.ghost .big .chip').first().click();await p.fill('#w','boo');await press(p,'Send whisper');await p.waitForSelector('.sent')}
-  await press(god,'Next round');await flash();s=await st();
+  if(await god.getByText('First, say whether').count()){const v=pick(['Did it','Did not']);if(await god.getByRole('button',{name:v,exact:true}).count()){await press(god,v);log.push('task '+v)}}
+  await press(god,'Next round');await flash();s=await st();if(s.phase==='over')break;
+  if(await god.evaluate(()=>!!G.deal&&G.deal.state==='open')){const n=pick(s.p.filter(q=>q.a)).n;if(await ph[n].getByText('Make a deal with the devil?').count()){await press(ph[n],'Take the deal');await ph[n].waitForSelector('text=You made the deal');log.push(n+' took the DEVIL’S DEAL')}}
   for(const x of s.p){const v=await ph[x.n].evaluate(()=>V);assert(!('score' in v.players.find(q=>q.id===v.me.id)));assert(v.players.every(q=>!('role' in q)));for(const q of v.players)if('score' in q)assert.equal(q.score,s.p.find(z=>z.n===q.name).s)}
  }
  for(const n of names)await ph[n].waitForSelector(s.winner==='town'?'text=The town wins':'text=The mafia wins');

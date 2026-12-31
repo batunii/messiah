@@ -23,6 +23,12 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 
 A pawn keeps their own side but gets orders from the mafia. God tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 
+## The deal with the devil
+
+From round 2, the devil offers every phone a deal. The first person to accept takes it: they will come back to life once, but they owe a task. After a suspicion vote in that round or the next, the task appears on their phone. Half the time it is to defend the most suspected player. Otherwise it is something else from `TASKS` in `src/engine.js`, such as claiming to be the Messiah.
+
+God reports whether they did it. If not, they die. If they did, they return once, a round after they next die. If the dealmaker is the most suspected and is told to defend someone, it is a real mafia, though they aren't told so.
+
 ## Trying it alone
 
 **Practise alone** on the home screen starts a game with eight bots on one device, with no internet needed. You are God, and you can open any bot's phone and play it by hand. In a real room, **Add a bot player** fills empty seats, so two or three phones are enough to test connections.

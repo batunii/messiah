@@ -26,6 +26,7 @@ function botMove(g, p) {
     const kind = Math.random() < .85 ? any(v.miracle.offer) : 'pass', dead = g.players.filter(q => !q.alive);
     return { t: 'miracle', kind, target: kind === 'resurrection' ? any(dead).id : null };
   }
+  if (v.deal && v.deal.is === 'open' && Math.random() < .03) return { t: 'deal' };
   if (v.pawn && v.pawn.open && !v.pawn.order) {
     const t = any(living.filter(q => q.role !== 'mafia' && q.id !== v.pawn.id)) || p;
     return { t: 'order', text: any(['Accuse # of being mafia.', 'Raise your hand to vote # out.']).replace('#', t.name) };
@@ -34,6 +35,7 @@ function botMove(g, p) {
 }
 function botNight(g) {
   const A = alive(g), id = l => l.length ? any(l).id : null, has = r => A.some(p => p.role === r);
+  if (!A.some(p => p.role === 'mafia')) return { killer: null, target: null };
   return { killer: id(A.filter(p => p.role === 'mafia')), target: id(A.filter(p => p.role !== 'mafia')), doctor: has('doctor') ? id(A) : null,
     worker: has('worker') ? id(A.filter(p => p.role !== 'worker')) : null, detective: has('detective') ? id(A.filter(p => p.role !== 'detective')) : null };
 }
