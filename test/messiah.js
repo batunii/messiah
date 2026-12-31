@@ -1,0 +1,44 @@
+// Scripted run through resurrection, the pawn's orders and the blood moon.
+const {chromium}=require('playwright'),http=require('http'),fs=require('fs'),assert=require('assert');const {PeerServer}=require('peer');
+(async()=>{
+PeerServer({port:9300,path:'/',host:'127.0.0.1'});
+http.createServer((q,s)=>{s.setHeader('content-type','text/html');s.end(fs.readFileSync('index.html'))}).listen(9301,'127.0.0.1');
+const br=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--disable-features=WebRtcHideLocalIpsWithMdns']}).catch(()=>chromium.launch());
+const errs=[];
+const mk=async(n,vp)=>{const c=await br.newContext({viewport:vp});await c.addInitScript(()=>{window.MESSIAH_GONE=6000;window.MESSIAH_PEER={host:'127.0.0.1',port:9300,path:'/',config:{iceServers:[]}};});
+await c.route(/fonts\./,r=>r.abort());const p=await c.newPage();p.on('dialog',d=>d.accept());p.on('pageerror',e=>errs.push(n+': '+e.message));return p};
+const U='http://127.0.0.1:9301/';
+const god=await mk('god',{width:1024,height:768});await god.goto(U);await god.click('text=Open a new room');
+await god.waitForFunction(()=>G&&!ui.net&&hostPeer.open);const code=await god.evaluate(()=>G.code);
+const names=['Asha','Ben','Cara','Dev','Eve','Finn','Gus'],roles=['mafia','mafia','doctor','worker','messiah','villager','villager'],ph={};
+for(const n of names){const p=ph[n]=await mk(n,{width:390,height:844});await p.goto(U+'?code='+code);await p.fill('#name',n);await p.click('text=Join game');await p.waitForSelector('text=You’re in')}
+const press=(pg,t)=>pg.getByRole('button',{name:t,exact:true}).click();
+const L={mafia:'Mafia',doctor:'Doctor',worker:'Sex worker',messiah:'Messiah',villager:'Villager'};
+for(let i=0;i<7;i++)await god.locator('.assign',{hasText:names[i]}).getByRole('button',{name:L[roles[i]],exact:true}).click();
+await press(god,'Send roles to phones');
+const clear=async()=>{await god.waitForTimeout(500);for(const p of [god,...Object.values(ph)])await p.evaluate(()=>hideFlash());await god.waitForTimeout(400)};
+const night=async t=>{await press(god,'Record the night');for(const [q,a] of [['led','Asha'],['attack',t],['doctor','Nobody'],['sex worker','Nobody']]){const r=god.locator('.pick',{hasText:q});if(await r.count())await r.getByRole('button',{name:a,exact:true}).click()}await press(god,'Record the night');await clear()};
+const vote=async(offer)=>{await god.evaluate(o=>{G.offer=o},offer);await god.getByRole('button',{name:/^Ask everyone/}).click();
+ for(const n of await god.evaluate(()=>alive(G).map(p=>p.name))){const p=ph[n];await p.waitForSelector('text=Who is mafia?');await p.locator('.vote .chip').first().click();await press(p,'Lock in vote');await p.waitForFunction(()=>!V.ballot||V.ballot.voted)}};
+const out=async(n,b='Eliminate someone')=>{await press(god,b);await press(god,n);await press(god,'Eliminate '+n);await clear()};
+await night('Finn');await vote(['resurrection','holy']);
+await god.waitForSelector('text=The Messiah is deciding');assert(await god.evaluate(()=>!!G.open));
+for(const n of names)if(n!=='Eve')assert(!(await ph[n].evaluate(()=>'miracle' in V)),n+' can see the miracle');
+await god.evaluate(()=>{Math.random=()=>0.1});
+await ph.Eve.locator('.stack .chip',{hasText:'Resurrection'}).click();await ph.Eve.locator('.omen .big .chip',{hasText:'Finn'}).click();await ph.Eve.screenshot({path:'test/m1.png',fullPage:true});await press(ph.Eve,'Perform miracle');
+await ph.Gus.waitForSelector('#flash.show');await ph.Gus.waitForTimeout(450);await ph.Gus.screenshot({path:'test/m2.png'});await clear();
+await ph.Finn.waitForSelector('text=You came back as a pawn');
+for(const n of ['Cara','Dev','Eve','Gus'])assert(!/pawn/i.test(await ph[n].evaluate(()=>JSON.stringify(V))),n+' knows about the pawn');
+assert(!(await ph.Finn.evaluate(()=>JSON.stringify(V))).includes('mafia'));
+await ph.Ben.getByRole('button',{name:'Gus',exact:true}).click();await press(ph.Ben,'Defend Gus out loud.');await ph.Ben.screenshot({path:'test/m3.png',fullPage:true});await press(ph.Ben,'Send order');
+await ph.Finn.waitForSelector('text=Defend Gus out loud.');await ph.Finn.screenshot({path:'test/m4.png',fullPage:true});
+await god.waitForSelector('text=Did they follow this order');assert(await god.getByRole('button',{name:'Next round'}).isDisabled());
+await press(god,'Followed');await god.screenshot({path:'test/m5.png',fullPage:true});await press(god,'Next round');await clear();
+assert.equal(await god.evaluate(()=>G.pawn.obeyed),1);
+await vote(['blood','holy']);await ph.Eve.locator('.stack .chip',{hasText:'Blood moon'}).click();await press(ph.Eve,'Perform miracle');await clear();
+await ph.Asha.getByRole('button',{name:'Dev',exact:true}).click();await press(ph.Asha,'Accuse Dev of being mafia.');await press(ph.Asha,'Send order');await god.waitForSelector('text=Did they follow this order');
+await out('Dev');await out('Gus','Eliminate a second person');assert.equal(await god.getByRole('button',{name:/^Eliminate/}).count(),0);
+await press(god,'Not followed');await press(god,'Next round');await ph.Cara.waitForSelector('#flash.show');
+assert.equal(await god.evaluate(()=>[byName('Finn').alive,G.pawn,G.phase].join()+'',await god.evaluate(()=>{window.byName=n=>G.players.find(p=>p.name===n)})),'false,,over');
+await ph.Finn.waitForSelector('text=The mafia wins');
+assert.deepEqual(errs,[]);console.log('Messiah and pawn rules pass');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

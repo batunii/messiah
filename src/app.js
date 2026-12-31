@@ -40,7 +40,7 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 function flashText(f) {
   if (f.kind === 'town') return ['The mafia is finished', 'The town wins.'];
   if (f.kind === 'mafia') return ['The mafia has won', 'The town is outnumbered.'];
-  return ['Mafia still remains', f.line || 'The game goes on.'];
+  return [f.big || 'Mafia still remains', f.line || 'The game goes on.'];
 }
 let flashTimer;
 function showFlash(f) {
@@ -82,11 +82,12 @@ function home(msg) {
 
 // ---------- God ----------
 let G = null, ui = {}, conns = new Map(), undo = null, hostPeer = null, askTimer = null;
-function freshGame(code) { return { code, phase: 'lobby', round: 1, players: [], ballots: [], open: null, night: null, flashes: 0, askEvery: 0 }; }
+function freshGame(code) { return { code, phase: 'lobby', round: 1, players: [], ballots: [], open: null, night: null, outs: [], used: [], flashes: 0, askEvery: 0 }; }
 const saveHost = () => store.set('host', G);
 
 function startHost(saved) {
   G = saved || freshGame(newCode());
+  if (!G.outs) G.outs = [];
   ui = { net: 'Opening the room\u2026' }; undo = null;
   keepAwake(); drawHost(); openHostPeer(0);
   clearInterval(askTimer);
@@ -142,6 +143,8 @@ function onPlayerMessage(c, m) {
   if (m.t === 'leave' && G.phase === 'lobby') { G.players = G.players.filter(x => x !== p); conns.delete(p.id); return sync(); }
   if (G.phase !== 'play') return;
   if (m.t === 'vote') castVote(G, p.id, m.target, m.ballot);
+  if (m.t === 'miracle') chooseMiracle(G, p.id, m.kind, m.target);
+  if (m.t === 'order') giveOrder(G, p.id, m.text);
   if (!p.alive && m.t === 'whisper') {
     const to = byId(G, m.to), text = String(m.text || '').trim().slice(0, 120);
     if (to && to.alive && text) p.whisper = { to: to.id, text };
@@ -150,15 +153,21 @@ function onPlayerMessage(c, m) {
   sync();
 }
 function sync() {
+  land();
   saveHost();
   conns.forEach((c, id) => { if (c.open && byId(G, id)) c.send({ t: 'view', view: viewFor(G, id), flash: G.flash || null }); });
   drawHost();
 }
-function flashAll(line) {
+function flashAll(line, big) {
   const w = winner(G);
   if (w) { G.winner = w; G.phase = 'over'; G.open = null; }
-  G.flash = { n: ++G.flashes, room: G.code, kind: w || 'remains', line };
+  G.flash = { n: ++G.flashes, room: G.code, kind: w || 'remains', line, big };
   showFlash(G.flash);
+}
+function land() {   // a miracle just happened
+  if (!G.landed) return;
+  G.landed = false;
+  flashAll(G.active.text + ' Mafia still remains.', MIRACLES[G.active.kind].name);
 }
 const remember = () => { undo = JSON.stringify(G); };
 function undoLast() {
@@ -201,7 +210,7 @@ function drawLobby() {
       G.players.map(p => h('div', { class: 'assign' },
         h('div', { class: 'who' }, h('b', {}, p.name), !conns.has(p.id) && h('small', {}, 'offline'),
           h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'God removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
-        h('div', { class: 'chips' }, Object.entries(ROLES).map(([k, r]) => h('button', { type: 'button', class: 'chip ' + k, 'aria-pressed': String(p.role === k), onclick: () => { p.role = k; saveHost(); drawHost(); } }, r.name))))),
+        h('div', { class: 'chips' }, Object.entries(ROLES).map(([k, r]) => h('button', { type: 'button', class: 'chip ' + k, 'aria-pressed': String(p.role === k), onclick: () => { if (k === 'messiah') G.players.forEach(q => { if (q.role === k) q.role = null; }); p.role = k; saveHost(); drawHost(); } }, r.name))))),
       h('p', { class: 'hint' }, why),
       btn('Send roles to phones', 'primary', () => { G.phase = 'play'; G.round = 1; newRound(G); G.lastAsk = Date.now(); sync(); }, { disabled: !!why })));
 }
@@ -211,7 +220,7 @@ function drawTable() {
       btn(ui.hide ? 'Show roles' : 'Hide roles', 'mini', () => { ui.hide = !ui.hide; drawHost(); })),
     h('ul', { class: 'table' }, G.players.map(p => h('li', { class: p.alive ? '' : 'dead' },
       h('span', { class: 'nm' }, p.name, !conns.has(p.id) && h('small', {}, ' offline')),
-      !ui.hide && h('span', { class: 'role ' + p.role }, ROLES[p.role].name),
+      !ui.hide && h('span', { class: 'role ' + p.role }, ROLES[p.role].name, livePawn(G) && G.pawn.id === p.id && ' (pawn)'),
       p.alive ? h('span', { class: 'num' }, p.score) : h('span', { class: 'num' }, 'ghost')))),
     h('p', { class: 'hint' }, 'Scores update when you start the next round.'));
 }
@@ -235,23 +244,33 @@ function drawControls() {
   if (ui.mode === 'out') return card(h('h2', {}, 'Who did the table vote out?'),
     h('div', { class: 'chips' }, A.map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(ui.out === p.id), onclick: () => { ui.out = p.id; drawHost(); } }, p.name))),
     btn(ui.out ? 'Eliminate ' + byId(G, ui.out).name : 'Choose a player', 'primary', () => {
-      remember(); G.votedOut = ui.out; kill(G, ui.out, 'voted out'); ui.mode = null; flashAll(byId(G, G.votedOut).name + ' was voted out.'); sync();
+      remember(); G.outs.push(ui.out); kill(G, ui.out, 'voted out'); ui.mode = null; flashAll(byId(G, ui.out).name + ' was voted out.'); sync();
     }, { disabled: !ui.out }),
     btn('Cancel', 'text', () => { ui.mode = null; drawHost(); }));
-  const results = { killed: 'The mafia killed ', saved: 'The doctor saved ', blocked: 'The sex worker stopped the kill on ', none: 'The mafia attacked nobody' };
-  const voted = G.open && Object.keys(G.open.votes).length, asked = G.ballots.length;
-  return card(h('h2', {}, 'Run the round'),
+  const results = { killed: 'The mafia killed ', saved: 'The doctor saved ', blocked: 'The sex worker stopped the kill on ', none: 'The mafia attacked nobody', holy: 'Holy night protected ' };
+  const voted = G.open && Object.keys(G.open.votes).length, asked = G.ballots.length, w = livePawn(G), left = outsAllowed(G) - G.outs.length;
+  return card(h('h2', {}, 'Tell the game what happened'),
+    G.active && h('blockquote', {}, h('b', {}, MIRACLES[G.active.kind].name + '. '), G.active.text),
     h('div', { class: 'step' }, h('h3', {}, 'Night'),
-      G.night ? h('p', {}, results[G.night.result] + (G.night.result === 'none' ? '' : byId(G, G.night.target).name) + '.', h('small', {}, ' Only you can see this.'))
+      G.night ? h('p', {}, results[G.night.result] + (G.night.result === 'none' ? '' : byId(G, G.night.target).name) + '.', G.night.exposed && ' Holy night meant nobody could be saved.', h('small', {}, ' Only you can see this.'))
         : btn('Record the night', '', () => { ui.mode = 'night'; ui.n = {}; drawHost(); })),
     h('div', { class: 'step' }, h('h3', {}, 'Suspicion vote'),
-      G.open ? [h('p', {}, voted + ' of ' + A.length + ' have voted.'), btn('Close the vote', '', () => { closeBallot(G); sync(); })]
+      G.open ? [h('p', {}, voted + ' of ' + A.length + ' have voted.' + (voted === A.length ? ' The Messiah is deciding.' : '')), btn('Close the vote', '', () => { endBallot(G); sync(); })]
         : [asked > 0 && h('p', {}, 'Asked ' + plural(asked, 'time') + ' this round.'), btn(asked ? 'Ask everyone again' : 'Ask everyone who the mafia is', '', ask)],
       h('div', { class: 'chips tiny' }, h('span', {}, 'Ask automatically'), [[0, 'Off'], [3, '3 min'], [5, '5 min'], [10, '10 min']].map(([m, l]) =>
         h('button', { type: 'button', class: 'chip', 'aria-pressed': String(G.askEvery === m), onclick: () => { G.askEvery = m; G.lastAsk = Date.now(); saveHost(); drawHost(); } }, l)))),
     h('div', { class: 'step' }, h('h3', {}, 'Show of hands'),
-      G.votedOut ? h('p', {}, byId(G, G.votedOut).name + ' was voted out.') : btn('Eliminate someone', '', () => { ui.mode = 'out'; ui.out = null; drawHost(); })),
-    btn('Next round', 'primary', () => { remember(); nextRound(G); G.lastAsk = Date.now(); flashAll('Round ' + G.round + ' begins. Scores have changed.'); sync(); }, { disabled: !asked && !voted }),
+      G.outs.map(id => h('p', {}, byId(G, id).name + ' was voted out.')),
+      left > 0 && btn(G.outs.length ? 'Eliminate a second person' : 'Eliminate someone', '', () => { ui.mode = 'out'; ui.out = null; drawHost(); })),
+    w && h('div', { class: 'step' }, h('h3', {}, 'The pawn: ' + byId(G, w.id).name),
+      w.order ? [h('blockquote', {}, w.order), h('p', {}, 'Did they follow this order?'),
+        h('div', { class: 'chips big' }, [[true, 'Followed'], [false, 'Not followed']].map(([v, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(w.followed === v), onclick: () => { w.followed = v; saveHost(); drawHost(); } }, l))),
+        h('p', { class: 'hint' }, 'The game acts on your answer when the next round starts. Until then you can change it.')]
+        : h('p', {}, asked || voted !== null ? 'Waiting for the mafia to send an order.' : 'The mafia can send an order once you ask for a suspicion vote.')),
+    btn('Next round', 'primary', () => { remember(); const r = nextRound(G); G.lastAsk = Date.now();
+      flashAll([r.fallen && r.fallen.name + ' has died again.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' ')); sync();
+    }, { disabled: (!asked && !voted) || orderPending(G) }),
+    orderPending(G) && h('p', { class: 'hint' }, 'First, say whether the pawn followed the order.'),
     !asked && !voted && h('p', { class: 'hint' }, 'Hold at least one suspicion vote first. Without it, only the killer\u2019s score would move much.'),
     undo && btn('Undo last step', 'text', undoLast),
     btn(ui.sure ? 'Tap again to end for everyone' : 'End game', 'text', () => { if (ui.sure) return endRoom(); ui.sure = 1; drawHost(); setTimeout(() => { ui.sure = 0; drawHost(); }, 4000); }));
@@ -311,7 +330,7 @@ function connect() {
       if (m.t === 'end') { quit('God closed the room.'); return; }
       if (m.t !== 'view') return;
       clearTimeout(retry); link = c; pu.missing = 0; pu.slow = false;
-      if (!V || V.round !== m.view.round || V.phase !== m.view.phase) { pu.pick = null; pu.to = null; pu.text = ''; pu.role = false; }
+      if (!V || V.round !== m.view.round || V.phase !== m.view.phase) { pu.pick = null; pu.to = null; pu.text = ''; pu.role = false; pu.mk = pu.mt = pu.on = null; pu.ot = ''; }
       if (!V || (V.ballot || {}).id !== (m.view.ballot || {}).id) { pu.pick = null; if (m.view.ballot && !m.view.ballot.voted && navigator.vibrate) navigator.vibrate(150); }
       V = m.view; store.set('player', P);
       if (m.flash) {
@@ -379,12 +398,32 @@ function drawPlayer() {
       h('section', { class: 'card' }, h('h2', {}, 'Bet on a mafia'), h('p', {}, V.bet ? 'Your bet is in. You can change it until the round ends.' : 'The best guesser is named when the game ends.'), people(others, V.bet, id => send({ t: 'bet', target: id }))),
       scores);
   }
-  const b = V.ballot, role = ROLES[me.role];
+  const b = V.ballot, role = ROLES[me.role], mi = V.miracle, bk = V.back, pw = V.pawn;
+  const dead = V.players.filter(p => !p.alive);
   paint(bar,
+    V.active && h('section', { class: 'card omen' }, h('h2', {}, MIRACLES[V.active.kind].name), h('p', {}, V.active.text)),
+    bk && h('section', { class: 'card' }, h('h2', {}, bk.pawn ? 'You came back as a pawn' : bk.freed ? 'You are free' : 'You came back'),
+      !bk.pawn ? h('p', {}, bk.freed ? 'You followed your orders. The mafia have no hold on you now.' : 'Nobody controls you, and you are on the same side as before.')
+        : bk.order ? [h('p', {}, 'The mafia order you to:'), h('blockquote', {}, bk.order), h('p', {}, 'Do it at the table this round, or you die again. God is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))]
+          : h('p', {}, 'You still win with your own side. But when an order from the mafia appears here, follow it or die again. ' + plural(bk.left, 'order') + ' and you are free.')),
     b && h('section', { class: 'card vote' }, h('h1', {}, 'Who is mafia?'),
       b.voted ? h('p', {}, 'Your vote is in. Nobody at the table can see it.')
         : [people(others, pu.pick, id => { pu.pick = id; drawPlayer(); }),
           btn('Lock in vote', 'primary', () => send({ t: 'vote', target: pu.pick, ballot: b.id }), { disabled: !pu.pick })]),
+    mi && h('section', { class: 'card omen' }, h('h2', {}, 'Your miracle'),
+      mi.choice ? h('p', {}, mi.choice.kind === 'pass' ? 'You let this round pass.' : MIRACLES[mi.choice.kind].name + ' happens when the vote closes.')
+        : [h('div', { class: 'stack' }, mi.offer.map(k => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pu.mk === k), onclick: () => { pu.mk = k; drawPlayer(); } }, h('b', {}, MIRACLES[k].name), h('br'), MIRACLES[k].desc))),
+          pu.mk === 'resurrection' && [h('h3', {}, 'Who comes back?'), people(dead, pu.mt, id => { pu.mt = id; drawPlayer(); })],
+          mi.offer.length > 0 && btn('Perform miracle', 'primary', () => send({ t: 'miracle', kind: pu.mk, target: pu.mt }), { disabled: !pu.mk || (pu.mk === 'resurrection' && !pu.mt) }),
+          btn('Not this round', 'text', () => send({ t: 'miracle', kind: 'pass' }))]),
+    pw && h('section', { class: 'card' }, h('h2', {}, pw.name + ' is your pawn'),
+      pw.order ? [h('p', {}, 'This round\u2019s order:'), h('blockquote', {}, pw.order)]
+        : !pw.open ? h('p', {}, 'You can send an order once the suspicion vote opens. They won\u2019t know who sent it.')
+        : [h('p', {}, 'Order something God can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; drawPlayer(); }),
+          pu.on && h('div', { class: 'chips' }, ['Accuse # of being mafia.', 'Defend # out loud.', 'Raise your hand to vote # out.'].map(t => t.replace('#', V.players.find(p => p.id === pu.on).name)).map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.ot = t; drawPlayer(); } }, t))),
+          h('label', { for: 'o' }, 'Order'),
+          h('textarea', { id: 'o', maxlength: 120, rows: 2, value: pu.ot || '', oninput: e => { pu.ot = e.target.value; document.getElementById('os').disabled = !pu.ot.trim(); } }),
+          btn('Send order', 'primary', () => send({ t: 'order', text: pu.ot }), { id: 'os', disabled: !(pu.ot || '').trim() })]),
     h('section', { class: 'card file' }, h('h2', {}, 'Round ' + V.round),
       pu.role ? [h('div', { class: 'rolename' }, role.name), h('p', {}, role.desc), V.mates.length > 0 && h('p', {}, 'Also mafia: ' + V.mates.join(', ')), btn('Hide my role', '', () => { pu.role = false; drawPlayer(); })]
         : btn('Show my role', '', () => { pu.role = true; drawPlayer(); })),

@@ -1,6 +1,6 @@
 {
   "name": "messiah",
   "private": true,
-  "scripts": { "build": "node build.js", "simulate": "node test/sim.js", "test": "node test/e2e.js" },
+  "scripts": { "build": "node build.js", "simulate": "node test/balance.js", "test": "node test/e2e.js && node test/messiah.js && node test/bots.js" },
   "devDependencies": { "peer": "^1.0.2", "peerjs": "1.5.5", "playwright": "^1.66.1", "qrcode-generator": "^2.0.4" }
 }

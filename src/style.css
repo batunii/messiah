@@ -45,6 +45,7 @@ ul{list-style:none;margin:0 0 14px;padding:0}li{display:flex;align-items:center;
 .step{border-bottom:1px solid var(--line);margin:0 0 16px;padding:0 0 16px}.step .btn,.step p{margin-bottom:8px}
 .vote{border-color:var(--gold)}.rolename{font-size:32px;color:var(--gold);margin:4px 0 10px}
 blockquote{margin:0 0 12px;padding:12px 14px;background:var(--paper);color:#201a12;font:18px/1.35 var(--stamp);border-radius:2px;overflow-wrap:anywhere}
+.omen{border-color:var(--paper)}.omen h2{color:var(--gold)}.stack{display:grid;gap:8px;margin:0 0 14px}.stack .chip{padding:12px 14px}
 .ghost{background:#1c2422}.ghost h1{color:var(--green)}.sent{overflow-wrap:anywhere}
 .notice{width:100%;max-width:460px;margin:0;padding:10px 14px;border:1px solid var(--gold);border-radius:4px;color:var(--gold)}
 #flash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#6d1c2a;color:#fff;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s;cursor:pointer}

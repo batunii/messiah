@@ -6,10 +6,22 @@ A phone companion for in-person Mafia. God runs the game from a tablet, players 
 
 ## How it works
 
-- God assigns every role by hand: mafia, detective, doctor, sex worker or villager.
+- God assigns every role by hand: mafia, detective, doctor, sex worker, Messiah or villager.
 - Everyone secretly votes on who the mafia are. Correct votes raise your confidence score and wrong ones lower it. Mafia also gain from kills. You can see every score except your own.
 - Scores change only when God starts the next round.
 - Players who die become ghosts. They can send anonymous whispers, true or false, and only some get through.
+
+## The Messiah
+
+The Messiah is on the town's side. Once a round, during the suspicion vote, they can perform one of two offered miracles. It lands when the vote closes, and each works once per game.
+
+- **Resurrection:** a dead player returns. If they're from the town, a coin flip decides whether they come back free or as the mafia's pawn.
+- **Vision:** everyone sees three names, and at least one is mafia.
+- **Blood moon:** the table votes out two people this round.
+- **Holy night:** next night, either nobody can die or nobody can be saved.
+- **Séance:** every ghost whisper sent this round gets through.
+
+A pawn keeps their own side but gets orders from the mafia. God tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 
 ## Data
 
@@ -23,5 +35,5 @@ There is no database. The game lives in God's browser tab: it survives a refresh
 npm install
 npm run build      # rebuild index.html
 npm run simulate   # check how much scores reveal about the mafia
-npm test           # play a full game across simulated phones
+npm test           # play full games across simulated phones
 ```

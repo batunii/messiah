@@ -1,0 +1,82 @@
+// Plays thousands of random games at each table size and checks the rules hold in every round.
+const E = require('../src/engine.js'), assert = require('assert'), R = Math.random;
+const pick = a => a[Math.floor(R() * a.length)];
+const wp = (a, w) => { let r = R() * w.reduce((x, y) => x + y); for (let i = 0; i < a.length; i++) if ((r -= w[i]) < 0) return a[i]; return a[a.length - 1]; };
+const N = +process.argv[2] || 4000;
+const TRY = JSON.parse(process.argv[3] || '{}'); Object.assign(E.PAWN, TRY);
+function deal(n, m, worker, messiah) {
+  const roles = [...Array(m).fill('mafia'), 'doctor', 'detective', worker ? 'worker' : 'villager', ...(messiah ? ['messiah'] : [])];
+  while (roles.length < n) roles.push('villager');
+  const g = { phase: 'play', round: 1, players: roles.map((role, i) => ({ id: 'p' + i, name: 'P' + i, role, alive: true, score: 50, inbox: [] })) };
+  E.newRound(g); return g;
+}
+function check(g) {
+  g.players.forEach(p => {
+    assert(Number.isFinite(p.score) && p.score >= 0 && p.score <= 100);
+    const v = E.viewFor(g, p.id);
+    assert(v.players.every(q => !('role' in q)), 'role leaked');
+    assert(!('score' in v.players.find(q => q.id === p.id)), 'own score leaked');
+    assert(p.role === 'mafia' || !v.mates.length);
+  });
+}
+function play(g, s, trust) {
+  let w = null; const al = () => E.alive(g), has = r => al().find(p => p.role === r), known = new Set();
+  while (true) {
+    const maf = al().filter(p => p.role === 'mafia'), town = al().filter(p => p.role !== 'mafia');
+    const res = E.resolveNight(g, { killer: pick(maf).id, target: pick(town).id, doctor: has('doctor') ? pick(al()).id : null,
+      worker: has('worker') ? pick(al().filter(p => p.role !== 'worker')).id : null });
+    s.nights++; s[res] = (s[res] || 0) + 1;
+    if (has('detective')) { const t = pick(al().filter(p => p.role !== 'detective')); if (t.role === 'mafia') known.add(t.id); }
+    if (w = E.winner(g)) break;
+    for (let b = 0; b < 2; b++) {
+      E.openBallot(g); const id = g.open.id;
+      al().forEach(p => { const o = al().filter(q => q !== p);
+        E.castVote(g, p.id, wp(o, o.map(q => (p.role === 'mafia' ? (q.role === 'mafia' ? .25 : 1)
+          : p.role === 'detective' && known.has(q.id) ? 30 : (q.role === 'mafia' ? 1.6 + .2 * (g.round - 1) : 1) * Math.exp(trust * (q.score - 50) / 15)))).id, id); });
+      const me = has('messiah');
+      if (me && g.offer.length && !g.choice) {
+        assert(g.open, 'vote must wait for the Messiah');
+        const k = R() < .8 ? pick(g.offer) : 'pass', dead = g.players.filter(p => !p.alive);
+        assert(E.chooseMiracle(g, me.id, k, dead.length ? pick(dead).id : null));
+        if (k !== 'pass') { assert(g.landed && g.active.kind === k); g.landed = false; s.mir[k] = (s.mir[k] || 0) + 1; if (k === 'resurrection' && g.pawn) s.pawns++; }
+      }
+      assert(!g.open);
+      if (w = E.winner(g)) break;
+    }
+    if (w) break;
+    let forced = null;
+    if (E.livePawn(g)) {
+      const t = pick(al().filter(p => p.role !== 'mafia' && p.id !== g.pawn.id));
+      if (t) { assert(E.giveOrder(g, al().find(p => p.role === 'mafia').id, 'vote ' + t.name)); assert(E.orderPending(g)); g.pawn.followed = R() < .75; if (g.pawn.followed) forced = t.id; s.orders++; }
+    }
+    const c = {}; if (forced) c[forced] = 1; g.ballots.forEach(b => Object.values(b.votes).forEach(v => c[v] = (c[v] || 0) + 1));
+    for (let k = E.outsAllowed(g); k > 0 && !w; k--) {
+      const live = Object.keys(c).filter(x => E.byId(g, x).alive); if (!live.length) break;
+      const mx = Math.max(...live.map(x => c[x])), out = pick(live.filter(x => c[x] === mx));
+      g.outs.push(out); E.kill(g, out); w = E.winner(g);
+    }
+    if (w) break;
+    const ghosts = g.players.filter(p => !p.alive);
+    ghosts.forEach(p => { p.whisper = { to: pick(al()).id, text: 'boo' }; p.bet = pick(al()).id; });
+    const r = g.round, seance = g.active && g.active.kind === 'seance', nx = E.nextRound(g);
+    if (nx.fallen) s.refused++;
+    if (w = E.winner(g)) break;
+    check(g);
+    const boo = g.players.reduce((x, p) => x + p.inbox.filter(t => t === 'boo').length, 0);
+    assert(nx.fallen || boo === (seance ? ghosts.length : Math.min(ghosts.length, g.players.length >= 9 ? 2 : 1))); s.sent += ghosts.length; s.got += boo;
+    s.warn += al().filter(p => p.inbox.some(t => t !== 'boo')).length; s.between++;
+    const M = al().filter(p => p.role === 'mafia'), T = al().filter(p => p.role !== 'mafia'); let a = 0;
+    M.forEach(x => T.forEach(y => a += x.score > y.score ? 1 : x.score === y.score ? .5 : 0));
+    const k = Math.min(r, 4); (s.auc[k] = s.auc[k] || [0, 0])[0] += a / M.length / T.length; s.auc[k][1]++;
+    const top = Math.max(...al().map(p => p.score)), tops = al().filter(p => p.score === top); s.top += tops.filter(p => p.role === 'mafia').length / tops.length; s.base += M.length / al().length;
+  }
+  s.games++; if (w === 'town') s.town++; s.rounds += g.round; s.one += g.round === 1;
+}
+const pc = (a, b) => b ? Math.round(100 * a / b) + '%' : '-';
+function run(n, m, worker = true, trust = 0, messiah = true) {
+  const s = { games: 0, town: 0, rounds: 0, one: 0, nights: 0, killed: 0, saved: 0, blocked: 0, none: 0, sent: 0, got: 0, warn: 0, between: 0, top: 0, base: 0, auc: {}, mir: {}, pawns: 0, orders: 0, refused: 0 };
+  for (let i = 0; i < N; i++) play(deal(n, m, worker, messiah), s, trust);
+  console.log([`${n}p/${m}m`, worker ? 'SW' : 'noSW', messiah ? 'MESSIAH' : 'plain', 'trust ' + trust, 'town ' + pc(s.town, s.games), 'rounds ' + (s.rounds / s.games).toFixed(1), '1-round ' + pc(s.one, s.games), 'saved ' + pc(s.saved, s.nights), 'blocked ' + pc(s.blocked, s.nights),
+    'whispers through ' + pc(s.got, s.sent), 'warned/round ' + (s.warn / s.between).toFixed(1), 'top is mafia ' + pc(s.top, s.between) + ' vs ' + pc(s.base, s.between), 'tell ' + Object.entries(s.auc).map(([k, a]) => k + ':' + pc(...a)).join(' '), ...(messiah ? ['miracles/game ' + (Object.values(s.mir).reduce((a, b) => a + b, 0) / s.games).toFixed(2), JSON.stringify(Object.fromEntries(Object.entries(s.mir).map(([k, v]) => [k, pc(v, s.games)]))), 'pawns ' + pc(s.pawns, s.games), 'refused ' + s.refused] : [])].join(' | '));
+}
+for (const [n, m] of [[7, 2], [8, 2], [9, 2], [10, 3], [12, 3], [15, 4]]) { run(n, m, true, 0, false); run(n, m); }
