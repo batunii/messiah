@@ -26,7 +26,7 @@ function botMove(g, p) {
     const kind = Math.random() < .85 ? any(v.miracle.offer) : 'pass', dead = g.players.filter(q => !q.alive);
     return { t: 'miracle', kind, target: kind === 'resurrection' ? any(dead).id : null };
   }
-  if (v.deal && v.deal.is === 'open' && Math.random() < .03) return { t: 'deal' };
+  if (v.deal && v.deal.is === 'open' && p.role !== 'messiah' && Math.random() < .03) return { t: 'deal' };
   if (v.pawn && v.pawn.open && !v.pawn.order) {
     const t = any(living.filter(q => q.role !== 'mafia' && q.id !== v.pawn.id)) || p;
     return { t: 'order', text: any(['Accuse # of being mafia.', 'Raise your hand to vote # out.']).replace('#', t.name) };

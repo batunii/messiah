@@ -40,5 +40,5 @@ await ph.Asha.getByRole('button',{name:'Dev',exact:true}).click();await press(ph
 await out('Dev');await out('Gus','Eliminate a second person');assert.equal(await god.getByRole('button',{name:/^Eliminate/}).count(),0);
 await press(god,'Not followed');await press(god,'Next round');await ph.Cara.waitForSelector('#flash.show');
 assert.equal(await god.evaluate(()=>[byName('Finn').alive,G.pawn,G.phase].join()+'',await god.evaluate(()=>{window.byName=n=>G.players.find(p=>p.name===n)})),'false,,over');
-await ph.Finn.waitForSelector('text=The mafia wins');
+await ph.Finn.waitForSelector('text=The Devil wins');
 assert.deepEqual(errs,[]);console.log('Messiah and pawn rules pass');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

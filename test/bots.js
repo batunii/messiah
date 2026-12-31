@@ -38,10 +38,10 @@ for(let g=1;g<=GAMES;g++){
   for(const x of s.p.filter(q=>!q.a)){const p=ph[x.n];await p.waitForSelector('text=You’re a ghost');await p.locator('.ghost .big .chip').first().click();await p.fill('#w','boo');await press(p,'Send whisper');await p.waitForSelector('.sent')}
   if(await god.getByText('First, say whether').count()){const v=pick(['Did it','Did not']);if(await god.getByRole('button',{name:v,exact:true}).count()){await press(god,v);log.push('task '+v)}}
   await press(god,'Next round');await flash();s=await st();if(s.phase==='over')break;
-  if(await god.evaluate(()=>!!G.deal&&G.deal.state==='open')){const n=pick(s.p.filter(q=>q.a)).n;if(await ph[n].getByText('Make a deal with the devil?').count()){await press(ph[n],'Take the deal');await ph[n].waitForSelector('text=You made the deal');log.push(n+' took the DEVIL’S DEAL')}}
+  if(await god.evaluate(()=>!!G.deal&&G.deal.state==='open')){const n=pick(s.p.filter(q=>q.a)).n;if(await ph[n].getByText('Make a deal with the Devil?').count()){await press(ph[n],'Take the deal');await ph[n].waitForFunction(()=>!V.deal||V.deal.is!=='open');log.push(n+' took the DEVIL’S DEAL')}}
   for(const x of s.p){const v=await ph[x.n].evaluate(()=>V);assert(!('score' in v.players.find(q=>q.id===v.me.id)));assert(v.players.every(q=>!('role' in q)));for(const q of v.players)if('score' in q)assert.equal(q.score,s.p.find(z=>z.n===q.name).s)}
  }
- for(const n of names)await ph[n].waitForSelector(s.winner==='town'?'text=The town wins':'text=The mafia wins');
+ for(const n of names)await ph[n].waitForSelector(s.winner==='town'?'text=The town wins':'text=The Devil wins');
  console.log(`Game ${g}: ${s.winner} wins in round ${s.round} | ${log.join(', ')}`);
  if(g<GAMES){await press(god,'Play again with the same people');for(const n of names)await ph[n].waitForSelector('text=You’re in')}
 }

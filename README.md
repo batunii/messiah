@@ -20,14 +20,26 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 - **Blood moon:** the table votes out two people this round.
 - **Holy night:** next night, either nobody can die or nobody can be saved.
 - **Séance:** every ghost whisper sent this round gets through.
+- **Exorcism:** breaks the Devil's deal, whoever holds it.
 
 A pawn keeps their own side but gets orders from the mafia. God tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 
-## The deal with the devil
+## The detective
 
-From round 2, the devil offers every phone a deal. The first person to accept takes it: they will come back to life once, but they owe a task. After a suspicion vote in that round or the next, the task appears on their phone. Half the time it is to defend the most suspected player. Otherwise it is something else from `TASKS` in `src/engine.js`, such as claiming to be the Messiah.
+The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. Their suspicion vote also counts twice, which only God and the detective know.
 
-God reports whether they did it. If not, they die. If they did, they return once, a round after they next die. If the dealmaker is the most suspected and is told to defend someone, it is a real mafia, though they aren't told so.
+## The Devil
+
+The game is the Devil. He and his mafia play against the Messiah and the town. His warnings are sometimes true and sometimes lies, but whatever a miracle reveals is always true.
+
+In round 2 he offers every phone one deal: come back to life once. The first to accept takes it.
+
+- **A townsperson** owes a task, which appears after a suspicion vote in round 2 or 3. God reports whether they did it. If not, they die.
+- **A mafia** owes nothing.
+- **The Messiah** is refused, and the offer stays open.
+- **Nobody:** when the suspicion vote opens, a random mafia gets it.
+
+Phones only ever say that the deal is taken. The Devil also sends one empty threat that looks exactly like a real task. Tasks and threats are in `TASKS` and `BLUFFS` in `src/engine.js`.
 
 ## Trying it alone
 

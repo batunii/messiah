@@ -37,6 +37,7 @@ await ph.Gus.locator('.ghost').getByRole('button',{name:'Eve',exact:true}).click
 await ph.Gus.screenshot({path:'test/s5.png',fullPage:true});
 await ph.Gus.locator('.card',{hasText:'Bet on a mafia'}).getByRole('button',{name:'Asha',exact:true}).click();
 await god.waitForFunction(()=>G.players.some(p=>p.bet));
+await god.evaluate(()=>{DEAL.minAlive=99}); // the deal has its own test
 await press(god,'Next round');await hide();
 assert((await ph.Eve.textContent('#app')).includes('Finn is lying'));assert((await ph.Ben.textContent('#app')).includes('One of your own'));
 assert.notEqual(before,await ph.Finn.evaluate(()=>JSON.stringify(V.players)));for(const n of names)await leak(n);
