@@ -19,7 +19,7 @@ await phone(p,'Cara');await snap(p,'deal-offer');await p.evaluate(()=>{Math.rand
 await p.evaluate(()=>act(I('Dev'),{t:'deal'}));assert.equal(await p.evaluate(()=>G.deal.by===I('Cara').id),true,'second person stole it');
 await phone(p,'Dev');assert((await dev(p)).includes('The deal is taken'));assert(!(await p.evaluate(()=>JSON.stringify(viewFor(G,I('Dev').id)))).includes('"by"'));
 // Task: defend the most suspected
-await p.evaluate(m=>{quiet();votes(m)},all('Gus'));await phone(p,'Cara');assert((await dev(p)).includes('Defend Gus, out loud.'));await snap(p,'deal-task');
+await p.evaluate(m=>{quiet();votes(m)},all('Gus'));await clear(p);await phone(p,'Cara');assert((await dev(p)).includes('Defend Gus, out loud.'));await snap(p,'deal-task');
 await phone(p,'Gus');assert((await dev(p)).includes('All eyes are on you'));await snap(p,'deal-suspect');await phone(p,null);await clear(p);
 assert(await p.getByRole('button',{name:'Next round'}).isDisabled());await p.evaluate(()=>voteOut(I('Hana').id));await clear(p);
 await press(p,'Did it');await p.locator('.first').screenshot({path:'test/shots/deal-god.png'});await press(p,'Next round');await clear(p);
