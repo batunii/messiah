@@ -41,4 +41,13 @@ p=await start();await p.evaluate(()=>quiet());await clear(p);await vote(p,['Cara
 assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'true|false');const same=await p.evaluate(()=>{const a=JSON.stringify(viewFor(G,I('Cara').id));I('Ben').role='villager';const b=JSON.stringify(viewFor(G,I('Cara').id));I('Ben').role='mafia';return a===b});assert(same,'the Messiah can tell too soon');
 await p.evaluate(()=>goNext());assert((await p.textContent('#flash')).includes('Cara has died'));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'false|true');
 await phone(p,'Ben');assert((await dev(p)).includes('Cara was the Messiah'));await snap(p,'son-mafia');await phone(p,'Cara');assert((await dev(p)).includes('The Devil has your miracles'));
+// Vision clears a name only from a long case file; the Devil's clears a mafia, and the phone can't tell
+p=await start();assert.equal(await p.evaluate(()=>{const n=G.file.length;clearName(G,false,Math.random);return n+'|'+(G.cleared||[]).length}),'3|0','small games are unchanged');
+for(const lie of [false,true]){p=await start();await p.evaluate(()=>{addBot(G,'villager');addBot(G,'villager');G.file=null;updateFile(G);quiet();hideFlash()});assert.equal(await p.evaluate(()=>G.file.length),4);
+if(lie){await p.evaluate(()=>{I('Cara').alive=false;I('Cara').how='killed at night';I('Cara').diedRound=1;G.file=['Asha','Dev','Gus','Hana'].map(n=>I(n).id)})}
+await p.evaluate(()=>{ask();if(!stolen(G))G.offer=['vision','holy'];for(const q of alive(G))act(q,{t:'vote',target:alive(G).find(x=>x!==q).id,ballot:G.open.id});stolen(G)?chooseStolen(G,'vision'):act(I('Cara'),{t:'miracle',kind:'vision'});sync()});await clear(p);
+assert.equal(await p.evaluate(()=>G.cleared.length+byId(G,G.cleared[0]).role.replace(/^(?!mafia).*/,'town')),lie?'1mafia':'1town');
+const f=await p.evaluate(()=>JSON.stringify(G.file));await phone(p,'Eve');await press(p,'Show my role');assert((await dev(p)).includes('cleared by the Vision'));if(!lie)await snap(p,'detective-cleared');assert(await clean(p));
+for(const n of ['Asha','Gus']){await phone(p,n);assert(!(await dev(p)).includes('cleared by'))}await phone(p,null);
+await next(p);assert.equal(await p.evaluate(()=>JSON.stringify(G.file)),f,'a new file would give the lie away')}
 assert.deepEqual(errs,[]);console.log('Stolen miracles and Son of God pass');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

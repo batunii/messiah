@@ -340,7 +340,7 @@ function drawSecrets() {
   if (!m && !hl && !w && !hx && !det) return null;
   const left = Object.keys(MIRACLES).filter(k => !(G.used || []).includes(k)).map(k => MIRACLES[k].name);
   return h('section', { class: 'card' }, h('h2', {}, 'Only you know'), h('div', { class: 'facts' },
-    det && G.file && row('detective', det.name + '\u2019s case file: ', G.file.map((id, i) => [i ? ', ' : '', h('span', { class: byId(G, id).role === 'mafia' ? 'role mafia' : byId(G, id).alive ? '' : 'dead' }, byId(G, id).name)]), '.'),
+    det && G.file && row('detective', det.name + '\u2019s case file: ', G.file.map((id, i) => [i ? ', ' : '', h('span', { class: byId(G, id).role === 'mafia' ? 'role mafia' : byId(G, id).alive ? '' : 'dead' }, byId(G, id).name + ((G.cleared || []).includes(id) ? ' (cleared)' : ''))]), '.'),
     hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? ['The deal closes in ', secondsLeft(hx.until), ' seconds. ', hx.hands.length ? 'Reached for it: ' + hx.hands.map(i => byId(G, i).name).join(', ') + '.' : 'Nobody has reached for it.'] : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
     hl && row('devil', hl.name + (hl.rising ? ' is dead, but the Devil brings them back next round.' : ' earned the Devil\u2019s deal and will come back once.')),
     m && row('messiah', c && c.kind === 'heir' ? byId(G, c.by).name + ' named ' + byId(G, c.target).name + ' the Son of God. ' + (byId(G, c.target).role === 'mafia' ? 'That is a mafia, so ' + byId(G, c.by).name + ' dies and you get the power when the round ends.' : 'The power passes when the round ends.') : stolen(G) ? m.name + (m.alive ? ' lost the power.' : ' is dead.') + ' The miracles are yours now' + (c && c.stolen ? ', and you chose ' + MIRACLES[c.kind].name + '.' : ': use them during a suspicion vote.') : c ? (c.kind === 'pass' ? m.name + ' let this round pass.' : m.name + (c.done ? ' performed ' : ' has chosen ') + MIRACLES[c.kind].name + '.')
@@ -533,7 +533,8 @@ function playerScreen(V, pu, send, redraw) {
       h('span', { class: 'bar' }, h('i', { style: 'width:' + p.score + '%' })), h('span', { class: 'num' }, p.score),
       h('span', { class: 'tr', 'aria-label': p.trend > 0 ? 'up' : p.trend < 0 ? 'down' : 'no change' }, p.trend > 0 ? '\u25b2' : p.trend < 0 ? '\u25bc' : '\u2013'))),
       me.alive && h('li', { class: 'self' }, h('span', { class: 'nm' }, 'You'), h('span', {}, 'Only others can see yours'))));
-  const active = V.active && pane(V.active.kind, MIRACLES[V.active.kind].name, h('p', {}, V.active.text));
+  const active = V.active && pane(V.active.kind, MIRACLES[V.active.kind].name, h('p', {}, V.active.text),
+    V.active.kind === 'vision' && V.players.length >= 9 && h('p', { class: 'hint' }, 'Detective: look at your case file when nobody can see.'));
 
   // Real tasks and empty threats look the same
   const demand = t => card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'The Devil demands'), h('p', {}, 'Do this at the table this round, or you die. Say what you like about it, but never show your screen.'))), h('p', {}), h('blockquote', {}, t));
@@ -584,7 +585,7 @@ function playerScreen(V, pu, send, redraw) {
           (mi.offer.length > 0 || mi.heir) && btn(pu.mk === 'heir' ? 'Pass on my power' : 'Perform miracle', 'primary', () => send({ t: 'miracle', kind: pu.mk, target: pu.mt }), { disabled: !pu.mk || (/resurrection|heir/.test(pu.mk) && !pu.mt) }),
           btn('Not this round', 'text', () => send({ t: 'miracle', kind: 'pass' }))]),
     pu.role && V.file && card('', h('h2', {}, icon('detective'), 'Your case file'), h('p', {}, 'At least one of these people is mafia. You don\u2019t know which.'),
-      h('ul', {}, V.file.map(f => h('li', { class: f.alive ? '' : 'dead' }, h('span', { class: 'nm' }, f.name), !f.alive && h('small', {}, 'dead')))), h('p', { class: 'hint' }, 'Your suspicion vote counts twice. Nobody else sees that.')),
+      h('ul', {}, V.file.map(f => h('li', { class: f.alive && !f.cleared ? '' : 'dead' }, h('span', { class: 'nm' }, f.name), f.cleared ? h('small', {}, 'cleared by the Vision') : !f.alive && h('small', {}, 'dead')))), h('p', { class: 'hint' }, 'Your suspicion vote counts twice. Nobody else sees that.')),
     hx && hx.is !== 'open' && deal, V.bluff && demand(V.bluff), power, wears,
     bk && pane(bk.pawn ? 'pawn' : 'resurrection', bk.pawn ? 'You came back as a pawn' : bk.freed ? 'You are free' : 'You came back',
       !bk.pawn ? h('p', {}, bk.freed ? 'You followed your orders. The mafia have no hold on you now.' : 'Nobody controls you, and you are on the same side as before.')

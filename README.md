@@ -29,7 +29,7 @@ A pawn keeps their own side but gets orders from the mafia. The Devil tells the 
 
 ## The detective
 
-The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. Their suspicion vote also counts twice, which only the Devil and the detective know.
+The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. While at least 4 names are left, a Vision crosses off an innocent one. A Vision from the Devil crosses off a mafia, and looks the same. Their suspicion vote also counts twice, which only the Devil and the detective know.
 
 ## The Devil
 

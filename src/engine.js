@@ -15,7 +15,7 @@ const ROLES = {
 const PAWN = { chance: 0.5, ordersToFree: 2 };
 const MIRACLES = {
   resurrection: { name: 'Resurrection', desc: 'Bring back a dead player. They may return as the mafia\u2019s pawn.' },
-  vision:       { name: 'Vision',       desc: 'Everyone sees three names. At least one is mafia.' },
+  vision:       { name: 'Vision',       desc: 'Everyone sees three names. At least one is mafia. In bigger groups, it also clears someone for the detective.' },
   blood:        { name: 'Blood moon',   desc: 'The table must vote out two people this round.' },
   holy:         { name: 'Holy night',   desc: 'A coin flip: next night, either nobody can die or nobody can be saved.' },
   seance:       { name: 'S\u00e9ance',      desc: 'Every ghost whisper sent this round gets through, true or false.' }
@@ -23,7 +23,7 @@ const MIRACLES = {
 // The same miracles in the Devil's hands, once the Messiah is dead. Only his tablet says so.
 const STOLEN = {
   resurrection: 'A dead townsperson returns, always as your mafia\u2019s pawn.',
-  vision: 'Everyone sees three names and believes one is mafia. All three are innocent.',
+  vision: 'Everyone sees three names and believes one is mafia. All three are innocent. In bigger groups, it also clears a real mafia for the detective.',
   blood: 'The table must vote out two people this round. Pick a moment when they suspect the innocent.',
   holy: 'Next night, nobody can be saved.',
   seance: 'Every whisper gets through, and you add a lie in the voice of each ghost.'
@@ -65,8 +65,21 @@ function updateFile(g, rnd = Math.random) {
   const left = (g.file || []).map(id => byId(g, id)).filter(p => p.alive);
   if (g.file && left.length >= Math.min(3, size) && left.some(p => p.role === 'mafia')) return;
   const m = shuffle(mafia, rnd)[0];
+  g.cleared = [];
   g.file = shuffle([m, ...shuffle(others.filter(p => p !== m), rnd).slice(0, size - 1)], rnd).map(p => p.id);
   note(g, 'detective', d.name + ' opened a case file: ' + g.file.map(id => nameOf(g, id)).join(', ') + '.', 'Mafia in it: ' + g.file.filter(id => byId(g, id).role === 'mafia').map(id => nameOf(g, id)).join(', ') + '.');
+}
+
+// A Vision crosses an innocent off a long case file. The Devil's Vision crosses off a mafia instead.
+// The name stays in the file, so the file itself is always true: only the Vision can lie.
+const CLEAR_FROM = 4;
+function clearName(g, lie, rnd) {
+  if (!alive(g).some(p => p.role === 'detective')) return null;
+  const left = (g.file || []).map(id => byId(g, id)).filter(p => p.alive && !(g.cleared || []).includes(p.id));
+  if (left.length < CLEAR_FROM) return null;
+  const p = shuffle(left.filter(q => (q.role === 'mafia') === lie), rnd)[0];
+  if (p) g.cleared = (g.cleared || []).concat(p.id);
+  return p || null;
 }
 
 // ---------- The Messiah ----------
@@ -136,6 +149,7 @@ function performMiracle(g, rnd) {
   if (!c || c.kind === 'pass' || c.kind === 'heir' || c.done || (!c.stolen && !byId(g, c.by).alive) || !possible(g, c.kind)) return;
   c.done = true; g.landed = true;
   (g.used = g.used || []).push(c.kind);
+  let cleared = null;
   const a = g.active = { kind: c.kind, stolen: !!c.stolen };
   if (c.kind === 'blood') a.text = 'The table must vote out two people this round.';
   if (c.kind === 'seance') a.text = 'Every ghost whisper sent this round will get through.';
@@ -143,6 +157,7 @@ function performMiracle(g, rnd) {
   if (c.kind === 'vision') {
     const m = shuffle(alive(g).filter(p => p.role === 'mafia'), rnd)[0], good = shuffle(alive(g).filter(p => p.role !== 'mafia'), rnd);
     const names = c.stolen ? good.slice(0, 3) : [m, ...shuffle(alive(g).filter(p => p !== m), rnd).slice(0, 2)];
+    cleared = clearName(g, !!c.stolen, rnd);
     a.text = 'At least one of these is mafia: ' + shuffle(names, rnd).map(p => p.name).join(', ') + '.';
   }
   if (c.kind === 'resurrection') {
@@ -155,7 +170,7 @@ function performMiracle(g, rnd) {
   const secret = c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : c.stolen ? 'Nobody can be saved.' : 'The coin says nobody can be saved.')
     : c.kind === 'vision' && c.stolen ? 'It is a lie. All three are innocent.'
     : c.kind === 'resurrection' ? nameOf(g, c.target) + (g.pawn ? ' came back as the mafia\u2019s pawn.' : byId(g, c.target).role === 'mafia' ? ' is still mafia.' : ' came back free.') : null;
-  note(g, c.kind, (c.stolen ? 'The Devil' : nameOf(g, c.by)) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
+  note(g, c.kind, (c.stolen ? 'The Devil' : nameOf(g, c.by)) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, [secret, cleared && 'It cleared ' + cleared.name + ' for the detective' + (c.stolen ? ', who is really mafia.' : '.')].filter(Boolean).join(' ') || null);
 }
 
 // ---------- The deal with the devil: offered to everyone, first to accept takes it, and owes a task ----------
@@ -451,7 +466,7 @@ function viewFor(g, id) {
       else if (x.state === 'task' && x.warn === id) v.deal = { is: 'suspect' };
       else if (x.took === g.round) v.deal = { is: 'gone' };
     }
-    if (me.alive && me.role === 'detective' && g.file) v.file = g.file.map(x => ({ name: nameOf(g, x), alive: byId(g, x).alive }));
+    if (me.alive && me.role === 'detective' && g.file) v.file = g.file.map(x => ({ name: nameOf(g, x), alive: byId(g, x).alive, cleared: (g.cleared || []).includes(x) }));
     v.active = g.active ? { kind: g.active.kind, text: g.active.text } : null;   // never says whose miracle it was
     v.stolen = !me.alive && (g.bearer === 'devil' ? me.role === 'messiah' : hasPower(g, me));
     const w = livePawn(g);
@@ -469,4 +484,4 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
