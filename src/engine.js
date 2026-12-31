@@ -19,7 +19,7 @@ const MIRACLES = {
   blood:        { name: 'Blood moon',   desc: 'The table must vote out two people this round.' },
   holy:         { name: 'Holy night',   desc: 'A coin flip: next night, either nobody can die or nobody can be saved.' },
   seance:       { name: 'S\u00e9ance',      desc: 'Every ghost whisper sent this round gets through, true or false.' },
-  exorcism:     { name: 'Exorcism',     desc: 'Breaks the Devil\u2019s deal, whoever holds it: a mafia, or one of your own.' }
+  exorcism:     { name: 'Exorcism',     desc: 'Breaks the Devil\u2019s deal and kills whoever holds it: a mafia, or one of your own.' }
 };
 const WARN = {
   heat: 'People are turning on you. You could be out next.',
@@ -97,10 +97,13 @@ function performMiracle(g, rnd) {
   if (c.kind === 'seance') a.text = 'Every ghost whisper sent this round will get through.';
   let broken = null;
   if (c.kind === 'exorcism') {
-    a.text = 'The deal with the Devil is broken.';
     broken = g.players.filter(p => p.deal || p.rising || (g.deal && g.deal.by === p.id));
     broken.forEach(p => { p.deal = p.rising = false; p.exorcised = true; });
     g.deal = null;
+    // The Devil takes the holder whichever side they are on, so the death proves nothing
+    const taken = broken.filter(p => p.alive);
+    taken.forEach(p => kill(g, p.id, 'taken by the Devil'));
+    a.text = taken.length ? 'The deal is broken, and the Devil took ' + taken.map(p => p.name).join(' and ') + ' with it.' : 'The deal with the Devil is broken.';
   }
   if (c.kind === 'holy') { a.text = 'Next night, either nobody can die or nobody can be saved.'; g.holy = rnd() < 0.5 ? 'safe' : 'exposed'; }
   if (c.kind === 'vision') {
@@ -115,7 +118,7 @@ function performMiracle(g, rnd) {
     a.text = p.name + ' has returned from the dead.';
     if (p.role !== 'mafia' && rnd() < PAWN.chance) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
   }
-  const secret = broken ? broken.map(p => p.name).join(' and ') + ' lost the deal.' : c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
+  const secret = broken ? broken.map(p => p.name).join(' and ') + ' held the deal' + (broken[0].role === 'mafia' ? ' and was mafia.' : ' and was innocent.') : c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
     : c.kind === 'resurrection' ? nameOf(g, c.target) + (g.pawn ? ' came back as the mafia\u2019s pawn.' : byId(g, c.target).role === 'mafia' ? ' is still mafia.' : ' came back free.') : null;
   note(g, c.kind, nameOf(g, c.by) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
 }

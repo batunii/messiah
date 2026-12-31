@@ -20,7 +20,7 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 - **Blood moon:** the table votes out two people this round.
 - **Holy night:** next night, either nobody can die or nobody can be saved.
 - **Séance:** every ghost whisper sent this round gets through.
-- **Exorcism:** breaks the Devil's deal, whoever holds it.
+- **Exorcism:** breaks the Devil's deal and kills whoever holds it, mafia or not. The Messiah doesn't know who that is.
 
 A pawn keeps their own side but gets orders from the mafia. God tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 

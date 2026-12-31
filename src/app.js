@@ -526,7 +526,7 @@ function playerScreen(V, pu, send, redraw) {
       btn('Take the deal', 'danger', () => send({ t: 'deal' })), h('p', { class: 'hint' }, 'The first person to accept gets it. The offer ends when the suspicion vote opens.'));
   const wears = V.wears ? pane('devil', 'The Devil owes you', h('p', {}, 'The next time you die, you come back a round later. Only you and God know.'))
     : V.rising ? pane('devil', 'You will return', h('p', {}, 'The Devil brings you back when the next round starts. Tell no one.'))
-    : V.exorcised ? pane('exorcism', 'Your deal is broken', h('p', {}, 'The Messiah\u2019s miracle ended it. You won\u2019t come back, and you owe no task.'))
+    : V.exorcised ? pane('exorcism', 'Your deal is broken', h('p', {}, 'The Messiah\u2019s miracle ended it, so you won\u2019t come back.'))
     : V.byDeal ? pane('devil', 'You are back', h('p', {}, 'The Devil owes you nothing now. Next time, you stay dead.')) : null;
   if (!me.alive) return [top, wears,
     card('ghost', h('div', { class: 'window' }, glass('ghost'), h('div', {}, h('h1', {}, 'You\u2019re a ghost'), h('p', {}, 'Stay silent in the room. Whisper here instead.'))), h('p', {}),
