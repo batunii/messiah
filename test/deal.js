@@ -14,8 +14,9 @@ const all=n=>Object.fromEntries(['Asha','Ben','Cara','Dev','Eve','Finn','Gus','H
 // Round 1, then the race
 let p=await start();
 const every=await p.evaluate(()=>{const o=new Set();for(let i=0;i<300;i++){const g=JSON.parse(JSON.stringify(G));g.round=2;g.deal={state:'taken',by:g.players[2].id,due:2,done:null};openBallot(g);g.players.forEach((q,k)=>g.open.votes[q.id]=g.players[(k+1)%8].id);closeBallot(g);giveTask(g);o.add(g.deal.text.replace(/Asha|Ben|Dev|Eve|Finn|Gus|Hana/g,'X'));if(g.deal.text.includes('Cara'))o.add('SELF')}return[...o]});assert.equal(every.length,9,every.join('|'));await p.evaluate(m=>{quiet();votes(m)},all('Gus'));assert(!(await p.evaluate(()=>G.deal)),'too early');
-await p.evaluate(()=>goNext());await p.waitForTimeout(450);await p.screenshot({path:'test/shots/flash-deal.png'});assert((await p.textContent('#flash')).includes('first to accept'));await clear(p);
-await phone(p,'Cara');await snap(p,'deal-offer');await p.evaluate(()=>{Math.random=()=>.1});await press(p,'Take the deal');assert((await dev(p)).includes('You made the deal'));
+await p.evaluate(()=>goNext());await p.waitForTimeout(450);await p.screenshot({path:'test/shots/flash-deal.png'});assert((await p.textContent('#flash')).includes('The Devil has an offer'));await clear(p);
+await phone(p,'Cara');await snap(p,'deal-offer');assert(/1\d seconds left/.test(await dev(p)),'countdown');
+await p.evaluate(()=>{Math.random=()=>.1});await press(p,'Take the deal');assert((await dev(p)).includes('You reached for it'));await phone(p,'Eve');assert((await dev(p)).includes('Make a deal'),'others must not see it go');await p.evaluate(()=>{G.deal.until=Date.now()-1});await p.waitForFunction(()=>G.deal.state==='taken');await phone(p,'Cara');assert((await dev(p)).includes('You made the deal'));
 await p.evaluate(()=>act(I('Dev'),{t:'deal'}));assert.equal(await p.evaluate(()=>G.deal.by===I('Cara').id),true,'second person stole it');
 await phone(p,'Dev');assert((await dev(p)).includes('The deal is taken'));assert(!(await p.evaluate(()=>JSON.stringify(viewFor(G,I('Dev').id)))).includes('"by"'));
 // Task: defend the most suspected
@@ -29,24 +30,23 @@ await p.evaluate(()=>{recordNight({killer:I('Asha').id,target:I('Cara').id})});a
 await p.evaluate(()=>{votes({});goNext()});assert((await p.textContent('#flash')).includes('Cara has returned'));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive&&!I('Cara').deal),true);
 await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));assert.equal(await p.evaluate(()=>I('Cara').alive||I('Cara').rising),false,'second death is final');
 // Stays quiet and dies; the most suspected holder gets a real mafia to defend
-p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.1;act(I('Cara'),{t:'deal'});quiet();votes(m)},all('Cara'));
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.1;(act(I('Cara'),{t:'deal'}),closeDeal(G),sync());quiet();votes(m)},all('Cara'));
 assert.equal(await p.evaluate(()=>G.players.find(q=>G.deal.text.includes(q.name)).role),'mafia');assert(!(await p.evaluate(()=>G.deal.warn)),'mafia must not be warned here');await clear(p);
 await press(p,'Did not');await press(p,'Next round');assert((await p.textContent('#flash')).includes('Cara has died'));assert.equal(await p.evaluate(()=>I('Cara').alive||!!G.deal),false);
 // Holder dies before the task: the deal dies too
-p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.9;act(I('Cara'),{t:'deal'});quiet();votes(m);voteOut(I('Cara').id);goNext()},all('Gus'));assert.equal(await p.evaluate(()=>G.deal),null);
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.9;(act(I('Cara'),{t:'deal'}),closeDeal(G),sync());quiet();votes(m);voteOut(I('Cara').id);goNext()},all('Gus'));assert.equal(await p.evaluate(()=>G.deal),null);
 // The Messiah reaches for it, is refused, and it stays open. A mafia takes it with no task.
 p=await start();await p.evaluate(m=>{I('Cara').role='messiah';quiet();votes(m);act(I('Cara'),{t:'miracle',kind:'pass'});goNext()},all('Gus'));await clear(p);
 await phone(p,'Cara');await press(p,'Take the deal');assert((await dev(p)).includes('t take the Devil’s deal'));await snap(p,'deal-messiah');assert.equal(await p.evaluate(()=>G.deal.state),'open');
 await phone(p,'Dev');assert((await dev(p)).includes('Make a deal'));assert(!(await dev(p)).includes('Messiah'),'Messiah given away');
-await phone(p,'Asha');await press(p,'Take the deal');assert((await dev(p)).includes('The Devil owes you'));await phone(p,'Dev');assert((await dev(p)).includes('The deal is taken'));
+await phone(p,'Asha');await press(p,'Take the deal');assert((await dev(p)).includes('You reached for it'));await snap(p,'deal-wait');{const strip=n=>p.evaluate(n=>JSON.stringify({...viewFor(G,I(n).id).deal,left:0}),n);await p.evaluate(()=>act(I('Ben'),{t:'deal'}));assert.equal(await strip('Ben'),'{"is":"waiting","left":0}')}assert.equal(await p.evaluate(()=>G.deal.state),'open');
+await p.evaluate(()=>{act(I('Dev'),{t:'deal'});act(I('Eve'),{t:'deal'});closeDeal(G);sync()});assert.equal(await p.evaluate(()=>byId(G,G.deal.by).name),'Dev','first villager wins even after mafia');
+// Nobody but mafia reached: the time runs out and a mafia has it for nothing
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();act(I('Cara'),{});act(I('Asha'),{t:'deal'});act(I('Ben'),{t:'deal'});G.deal.until=Date.now()-1},all('Gus'));await p.waitForFunction(()=>G.deal.state==='own');await clear(p);
+assert.equal(await p.evaluate(()=>G.players.filter(q=>q.deal).map(q=>q.name).join()),'Asha','the mafia who tapped gets it');await p.evaluate(()=>sync());await phone(p,'Asha');assert((await dev(p)).includes('The Devil owes you'));await phone(p,'Dev');assert((await dev(p)).includes('The deal is taken'));
 assert.equal(await p.evaluate(()=>G.deal.state+I('Asha').deal),'owntrue');
-// Exorcism breaks it, and an empty threat does nothing
-await p.evaluate(m=>{quiet();ask();G.offer=['exorcism','holy'];for(const q of alive(G))act(q,{t:'vote',target:q.name==='Gus'?I('Ben').id:I('Gus').id,ballot:G.open.id});act(I('Cara'),{t:'miracle',kind:'exorcism'})});
-await p.waitForTimeout(450);assert((await p.textContent('#flash')).includes('Exorcism'));await p.screenshot({path:'test/shots/flash-exorcism.png'});await clear(p);assert.equal(await p.evaluate(()=>[!!I('Asha').deal,I('Asha').alive,G.phase].join()),'false,false,play');for(const n of ['Dev','Eve'])assert(!/Asha[^}]*mafia/.test(await p.evaluate(n=>JSON.stringify(viewFor(G,I(n).id)),n)),'role leaked');await phone(p,'Asha');assert((await dev(p)).includes('Your deal is broken'));
+// An empty threat does nothing
 await p.evaluate(()=>{I('Dev').bluff='Admit you made a deal with the Devil.';sync()});await phone(p,'Dev');assert((await dev(p)).includes('The Devil demands'));await p.evaluate(()=>goNext());assert.equal(await p.evaluate(()=>I('Dev').alive&&!I('Dev').bluff),true);
-// Exorcism kills the holder, here a townsperson, before or after the task
-for(const earned of [false,true]){p=await start();await p.evaluate(([m,e])=>{I('Hana').role='messiah';quiet();votes(m);act(I('Hana'),{t:'miracle',kind:'pass'});goNext();Math.random=()=>.9;act(I('Cara'),{t:'deal'});if(e){G.deal=null;I('Cara').deal=true}quiet();ask();G.offer=['exorcism','holy'];for(const q of alive(G))act(q,{t:'vote',target:alive(G).find(x=>x!==q).id,ballot:G.open.id});act(I('Hana'),{t:'miracle',kind:'exorcism'})},[all('Gus'),earned]);
-assert((await p.textContent('#flash')).includes('the Devil took Cara with it'));assert.equal(await p.evaluate(()=>[I('Cara').alive,!!I('Cara').rising,!!G.deal,G.phase].join()),'false,false,false,play');await clear(p);await phone(p,'Cara');assert((await dev(p)).includes('Your deal is broken')&&(await dev(p)).includes('a ghost'));if(!earned)await snap(p,'exorcised')}
 // Nobody dares: a mafia gets it when the vote opens, and no phone says who
 p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();quiet();ask()},all('Gus'));assert.equal(await p.evaluate(()=>G.deal.state+G.players.filter(q=>q.deal).map(q=>q.role)),'ownmafia');
 for(const n of ['Cara','Dev','Eve']){await phone(p,n);assert((await dev(p)).includes('The deal is taken'))}

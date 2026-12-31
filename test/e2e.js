@@ -58,7 +58,7 @@ await press(god,'Eliminate someone');await press(god,'Asha');await press(god,'El
 await ph.Finn.waitForSelector('text=The town wins');await ph.Finn.screenshot({path:'test/s7.png'});assert((await ph.Finn.textContent('#app')).includes('Gus'));
 await press(god,'Play again with the same people');await ph.Finn.waitForSelector('text=You’re in');
 const w=await ph.Eve.evaluate(()=>document.documentElement.scrollWidth);assert(w<=390);
-await press(god,'Close the room');await ph.Finn.waitForSelector('text=God closed the room');
+await press(god,'Close the room');await ph.Finn.waitForSelector('text=The Devil closed the room');
 assert.equal(await god.evaluate(()=>sessionStorage.getItem('messiah-host')),null);
 // God closes the tab mid-game
 await press(god,'Open a new room');await god.waitForFunction(()=>G&&!ui.net&&hostPeer.open);const c2=await god.evaluate(()=>G.code);
@@ -67,5 +67,5 @@ for(let i=0;i<4;i++)await god.locator('.assign',{hasText:names[i]}).getByRole('b
 await press(god,'Send roles to phones');await ph.Ben.waitForSelector('text=Show my role');
 const ctx=god.context();await god.close();const g2=await ctx.newPage();await g2.goto(U);await g2.waitForSelector('text=Open a new room');
 assert.equal(await g2.getByText('Return to room').count(),0);assert.deepEqual(await g2.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
-await ph.Ben.waitForSelector('text=God has left',{timeout:60000});assert.equal(await ph.Ben.evaluate(()=>localStorage.getItem('messiah-player')),null);
+await ph.Ben.waitForSelector('text=The Devil has left',{timeout:60000});assert.equal(await ph.Ben.evaluate(()=>localStorage.getItem('messiah-player')),null);
 console.log('errors',errs,'ALL PASSED');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});

@@ -55,6 +55,7 @@ ul{list-style:none;margin:0 0 14px;padding:0}li{display:flex;align-items:center;
 .stack{display:grid;gap:10px;margin:0 0 14px}.stack .chip{display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:center;padding:10px;font-weight:400!important}.stack .chip b{display:block;font:600 26px/1.05 var(--display);margin-bottom:3px}
 blockquote{margin:0 0 12px;padding:12px 14px;background:var(--pale);color:var(--lead);font:500 24px/1.2 var(--display);overflow-wrap:anywhere}
 .ghost{background:#17434a}.ghost .chip{background:#0f2f38}.ghost .chip[aria-pressed=true]{background:var(--pale)}.sent{overflow-wrap:anywhere}
+.timer{text-align:center;font-size:20px;margin:0}.count{font:600 34px/1 var(--display);color:var(--amber);font-variant-numeric:tabular-nums lining-nums}
 /* god */
 .desk{display:grid;gap:14px;align-items:start}
 @media(min-width:760px){.desk{grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr)}.desk .first{order:2}.desk .second{order:1}}
@@ -2396,7 +2397,7 @@ const RULES = {
 };
 const ROLES = {
   mafia:     { name: 'Mafia',      desc: 'You serve the Devil. At night, choose someone to kill with your fellow mafia. By day, blend in. Naming a teammate raises your score, but they may be warned.' },
-  detective: { name: 'Detective',  desc: 'At night, point at one player and God tells you whether they are mafia. Your case file lists suspects, and your suspicion vote counts twice.' },
+  detective: { name: 'Detective',  desc: 'At night, point at one player. The Devil has to tell you truthfully whether they are mafia. Your case file lists suspects, and your suspicion vote counts twice.' },
   doctor:    { name: 'Doctor',     desc: 'At night, choose one player to protect. If the mafia attack them, they survive.' },
   worker:    { name: 'Sex worker', desc: 'At night, visit one player. If they are mafia, the mafia cannot kill anyone that night.' },
   messiah:   { name: 'Messiah',    desc: 'You lead the town against the Devil. Once a round, during the suspicion vote, you may perform a miracle. Each one is a gamble. Everyone sees it happen, but never who did it.' },
@@ -2409,8 +2410,7 @@ const MIRACLES = {
   vision:       { name: 'Vision',       desc: 'Everyone sees three names. At least one is mafia.' },
   blood:        { name: 'Blood moon',   desc: 'The table must vote out two people this round.' },
   holy:         { name: 'Holy night',   desc: 'A coin flip: next night, either nobody can die or nobody can be saved.' },
-  seance:       { name: 'S\u00e9ance',      desc: 'Every ghost whisper sent this round gets through, true or false.' },
-  exorcism:     { name: 'Exorcism',     desc: 'Breaks the Devil\u2019s deal and kills whoever holds it: a mafia, or one of your own.' }
+  seance:       { name: 'S\u00e9ance',      desc: 'Every ghost whisper sent this round gets through, true or false.' }
 };
 const WARN = {
   heat: 'People are turning on you. You could be out next.',
@@ -2422,7 +2422,7 @@ const LIES = 0.7;   // chance each round that the Devil lies to one player
 const alive = g => g.players.filter(p => p.alive);
 const byId = (g, id) => g.players.find(p => p.id === id);
 
-// Everything that happens, for God's eyes. Players only receive it once the game is over.
+// Everything that happens, for the Devil's eyes. Players only receive it once the game is over.
 const nameOf = (g, id) => byId(g, id).name;
 function note(g, kind, text, more) { (g.log = g.log || []).push({ r: g.round, kind, text, more: more || null }); }
 
@@ -2457,7 +2457,6 @@ function updateFile(g, rnd = Math.random) {
 function possible(g, kind) {
   if ((g.used || []).includes(kind)) return false;
   if (kind === 'resurrection' || kind === 'seance') return g.players.some(p => !p.alive);
-  if (kind === 'exorcism') return !!(g.deal && g.deal.by) || g.players.some(p => p.deal || p.rising);
   if (kind === 'vision') return alive(g).length >= 6 && alive(g).some(p => p.role === 'mafia');
   if (kind === 'blood') return alive(g).length >= 5;
   return true;
@@ -2486,16 +2485,6 @@ function performMiracle(g, rnd) {
   const a = g.active = { kind: c.kind };
   if (c.kind === 'blood') a.text = 'The table must vote out two people this round.';
   if (c.kind === 'seance') a.text = 'Every ghost whisper sent this round will get through.';
-  let broken = null;
-  if (c.kind === 'exorcism') {
-    broken = g.players.filter(p => p.deal || p.rising || (g.deal && g.deal.by === p.id));
-    broken.forEach(p => { p.deal = p.rising = false; p.exorcised = true; });
-    g.deal = null;
-    // The Devil takes the holder whichever side they are on, so the death proves nothing
-    const taken = broken.filter(p => p.alive);
-    taken.forEach(p => kill(g, p.id, 'taken by the Devil'));
-    a.text = taken.length ? 'The deal is broken, and the Devil took ' + taken.map(p => p.name).join(' and ') + ' with it.' : 'The deal with the Devil is broken.';
-  }
   if (c.kind === 'holy') { a.text = 'Next night, either nobody can die or nobody can be saved.'; g.holy = rnd() < 0.5 ? 'safe' : 'exposed'; }
   if (c.kind === 'vision') {
     const m = shuffle(alive(g).filter(p => p.role === 'mafia'), rnd)[0];
@@ -2509,13 +2498,13 @@ function performMiracle(g, rnd) {
     a.text = p.name + ' has returned from the dead.';
     if (p.role !== 'mafia' && rnd() < PAWN.chance) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
   }
-  const secret = broken ? broken.map(p => p.name).join(' and ') + ' held the deal' + (broken[0].role === 'mafia' ? ' and was mafia.' : ' and was innocent.') : c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
+  const secret = c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
     : c.kind === 'resurrection' ? nameOf(g, c.target) + (g.pawn ? ' came back as the mafia\u2019s pawn.' : byId(g, c.target).role === 'mafia' ? ' is still mafia.' : ' came back free.') : null;
   note(g, c.kind, nameOf(g, c.by) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
 }
 
 // ---------- The deal with the devil: offered to everyone, first to accept takes it, and owes a task ----------
-const DEAL = { minAlive: 5, round: 2, defendChance: 0.4 };
+const DEAL = { minAlive: 5, round: 2, defendChance: 0.4, seconds: 15 };
 const TASKS = [   // # is the least suspected other player
   'Say out loud that you are the Messiah.',
   'Say you are the detective, and that # is mafia.',
@@ -2530,31 +2519,34 @@ const TASKS = [   // # is the least suspected other player
 const BLUFFS = ['Admit you made a deal with the Devil.', 'Say out loud that you are the Messiah.', 'Say \u201cI won\u2019t vote this round\u201d, and keep your hand down.', 'Tell everyone your real role.'];
 function openDeal(g) {
   if (g.deal || g.dealUsed || g.round !== DEAL.round || alive(g).length < DEAL.minAlive) return false;
-  g.deal = { state: 'open' }; g.dealUsed = true;
+  g.deal = { state: 'open', hands: [] }; g.dealUsed = true;
   note(g, 'devil', 'The Devil offered everyone a deal.');
   return true;
 }
-function takeDeal(g, id, rnd = Math.random) {
+// Taps are only collected while the offer is open, so nobody can tell from the timing who got it
+function reachDeal(g, id) {
   const p = byId(g, id), w = livePawn(g);
-  if (!g.deal || g.deal.state !== 'open' || !p || !p.alive || (w && w.id === id)) return false;
-  if (p.role === 'messiah') {
-    if (!p.barred) note(g, 'messiah', p.name + ' reached for the deal, but the Messiah can\u2019t take it.');
-    p.barred = true; return false;
-  }
-  if (p.role === 'mafia') { giveToMafia(g, p, p.name + ' took the Devil\u2019s deal.'); return true; }
-  g.deal = { state: 'taken', by: id, took: g.round, due: g.round + (rnd() < 0.5 ? 0 : 1), done: null };
-  note(g, 'devil', p.name + ' made a deal with the Devil.', 'Their task comes after the suspicion vote in round ' + g.deal.due + '.');
+  if (!g.deal || g.deal.state !== 'open' || !p || !p.alive || (w && w.id === id) || g.deal.hands.includes(id)) return false;
+  g.deal.hands.push(id);
+  note(g, p.role === 'messiah' ? 'messiah' : 'devil', p.name + ' reached for the deal' + (p.role === 'messiah' ? ', but the Messiah can\u2019t take it.' : p.role === 'mafia' ? ', but villagers come first.' : '.'));
+  return true;
+}
+// The first townsperson to reach gets it. If none did, the first mafia who reached. If nobody did, any mafia.
+function closeDeal(g, rnd = Math.random) {
+  if (!g.deal || g.deal.state !== 'open') return false;
+  const hands = g.deal.hands.map(id => byId(g, id)).filter(q => q.alive), p = hands.find(q => q.role !== 'mafia' && q.role !== 'messiah');
+  const m = hands.find(q => q.role === 'mafia') || shuffle(alive(g).filter(q => q.role === 'mafia'), rnd)[0];
+  if (p) {
+    g.deal = { state: 'taken', by: p.id, took: g.round, due: g.round + (rnd() < 0.5 ? 0 : 1), done: null };
+    note(g, 'devil', p.name + ' made a deal with the Devil.', 'Their task comes after the suspicion vote in round ' + g.deal.due + '.');
+  } else if (m) giveToMafia(g, m, 'No villager took the bait, so the Devil gave the deal to ' + m.name + '.');
+  else g.deal = null;
   return true;
 }
 // The Devil's own owe him nothing: they simply come back once
 function giveToMafia(g, p, text) {
   p.deal = true; g.deal = { state: 'own', took: g.round, due: g.round + 1 };
   note(g, 'devil', text, p.name + ' is mafia, so there is no task. They will come back once.');
-}
-function leaveDeal(g, rnd) {
-  if (!g.deal || g.deal.state !== 'open') return;
-  const m = shuffle(alive(g).filter(p => p.role === 'mafia'), rnd)[0];
-  if (m) giveToMafia(g, m, 'Nobody was brave enough, so the Devil gave the deal to ' + m.name + '.'); else g.deal = null;
 }
 function bluff(g, not, rnd) {
   const w = livePawn(g), p = shuffle(alive(g).filter(q => q.id !== not && !q.deal && !(w && w.id === q.id)), rnd)[0];
@@ -2606,7 +2598,7 @@ function riseAgain(g) {
   });
 }
 
-// ---------- The pawn: mafia give the order, God reports it, the game decides ----------
+// ---------- The pawn: mafia give the order, the Devil reports it, the game decides ----------
 const livePawn = g => g.pawn && byId(g, g.pawn.id).alive ? g.pawn : null;
 function giveOrder(g, id, text) {
   const p = byId(g, id), w = livePawn(g);
@@ -2631,7 +2623,7 @@ function settlePawn(g) {
 
 function openBallot(g, rnd = Math.random) {
   // Two choices a round. Resurrection is always one of them once somebody has died.
-  leaveDeal(g, rnd);
+  closeDeal(g, rnd);
   if (!g.offer) g.offer = shuffle(Object.keys(MIRACLES).filter(k => possible(g, k)), rnd)
     .sort((a, b) => (b === 'resurrection') - (a === 'resurrection')).slice(0, 2);
   g.open = { id: (g.ballotSeq = (g.ballotSeq || 0) + 1), votes: {} };
@@ -2762,7 +2754,7 @@ function nextRound(g, rnd = Math.random) {
   });
   if (!g.holy) g.active = null;
   g.players.forEach(p => { p.freed = false; });
-  g.players.forEach(p => { p.byDeal = p.exorcised = p.barred = false; p.bluff = null; });
+  g.players.forEach(p => { p.byDeal = false; p.bluff = null; });
   const risen = riseAgain(g), fallen = [settleDeal(g), settlePawn(g)].filter(Boolean);
   g.round++;
   newRound(g);
@@ -2788,10 +2780,12 @@ function viewFor(g, id) {
   if (g.phase === 'play' && !me.alive) { v.whisper = me.whisper || null; v.bet = me.bet || null; }
   if (g.phase === 'play') {
     const x = g.deal;
-    v.wears = !!me.deal; v.rising = !!me.rising; v.byDeal = !!me.byDeal; v.exorcised = !!me.exorcised; v.bluff = me.alive ? me.bluff || null : null;
+    v.wears = !!me.deal; v.rising = !!me.rising; v.byDeal = !!me.byDeal; v.bluff = me.alive ? me.bluff || null : null;
     if (x && me.alive) {
       if (x.by === id) v.deal = x.state === 'task' ? { is: 'task', text: x.text } : { is: 'holder' };
-      else if (x.state === 'open') { if (!(livePawn(g) && g.pawn.id === id)) v.deal = { is: me.barred ? 'messiah' : 'open' }; }
+      else if (x.state === 'open') {
+        if (!(livePawn(g) && g.pawn.id === id)) v.deal = { is: !x.hands.includes(id) ? 'open' : me.role === 'messiah' ? 'messiah' : 'waiting', left: Math.max(0, (x.until || 0) - Date.now()) };
+      }
       else if (x.state === 'task' && x.warn === id) v.deal = { is: 'suspect' };
       else if (x.took === g.round) v.deal = { is: 'gone' };
     }
@@ -2809,7 +2803,7 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { updateFile, LIES, TASKS, DEAL, openDeal, takeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
 </script>
 <script>
 // ---------- Stained glass: one window for every role, miracle and moment ----------
@@ -2831,7 +2825,6 @@ const EMBLEMS = {
   ghost: path('M66 162 V104 A34 34 0 0 1 134 104 V162 L117 148 L100 162 L83 148Z', '#cfe9e2') + circ(88, 104, 6, LEAD) + circ(112, 104, 6, LEAD),
   pawn: circ(100, 76, 18, '#e9eefc') + poly('86,96 114,96 122,144 78,144', '#aebbe6') + poly('68,144 132,144 138,162 62,162', '#e9eefc'),
   devil: path('M62 96 C44 84 44 62 54 48 C58 66 70 74 82 78Z', '#f4b63f') + path('M138 96 C156 84 156 62 146 48 C142 66 130 74 118 78Z', '#f4b63f') + path('M60 92 Q100 58 140 92 Q144 128 100 168 Q56 128 60 92Z', '#d8304a') + poly('72,104 94,114 76,120', '#fff3d0') + poly('128,104 106,114 124,120', '#fff3d0') + path('M80 134 Q100 146 120 134 Q100 158 80 134Z', LEAD),
-  exorcism: circ(82, 104, 27, 'none') + `<g fill="none" stroke="${LEAD}" stroke-width="20"><path d="M88 82A28 28 0 1 0 88 134"/><path d="M112 82A28 28 0 1 1 112 134"/></g><g fill="none" stroke="#f4b63f" stroke-width="11"><path d="M88 82A28 28 0 1 0 88 134"/><path d="M112 82A28 28 0 1 1 112 134"/></g>` + poly('106,48 88,104 101,104 92,166 116,96 102,96', '#fff3d0'),
   dawn: path('M46 136 A54 54 0 0 1 154 136Z', '#f4b63f') + path('M72 136 A28 28 0 0 1 128 136Z', '#fff3d0') + poly('38,136 162,136 162,156 38,156', '#2f9e7a'),
   vote: poly('58,84 142,84 142,158 58,158', '#e9eefc') + poly('78,98 122,98 122,105 78,105', LEAD) + poly('86,58 114,58 114,92 86,92', '#f4b63f'),
   score: poly('58,160 58,122 78,122 78,160', '#2f9e7a') + poly('90,160 90,92 110,92 110,160', '#f4b63f') + poly('122,160 122,64 142,64 142,160', '#d8304a'),
@@ -2841,7 +2834,7 @@ const TINT = {   // two ray colours and the halo behind each emblem
   mafia: ['#5c0f22', '#8a1a33', '#22306b'], detective: ['#173a86', '#2450ae', '#f4b63f'], doctor: ['#14614c', '#1f8063', '#2c6be0'], worker: ['#4b1d57', '#6c2b7a', '#f0d9a0'],
   messiah: ['#1d3f9c', '#2c5fd0', '#7a1730'], villager: ['#24508f', '#2f6db3', '#8fc3e8'], resurrection: ['#14614c', '#239070', '#1d3f9c'], vision: ['#3d2272', '#56319a', '#1b2a66'],
   blood: ['#2a0d1c', '#4d1226', '#f0b46a'], holy: ['#122a70', '#1d3f9c', '#0f1c4d'], seance: ['#12474a', '#1b6467', '#22306b'], ghost: ['#12474a', '#1b6467', '#2a5a7a'],
-  warn: ['#5c0f22', '#8a1a33', '#141c46'], exorcism: ['#3d2272', '#56319a', '#7a1730'], devil: ['#1a0710', '#3d0c1c', '#e07a2c'], pawn: ['#5c0f22', '#22306b', '#f4b63f'], dawn: ['#1d5fa8', '#2f86c9', '#f7d58a']
+  warn: ['#5c0f22', '#8a1a33', '#141c46'], devil: ['#1a0710', '#3d0c1c', '#e07a2c'], pawn: ['#5c0f22', '#22306b', '#f4b63f'], dawn: ['#1d5fa8', '#2f86c9', '#f7d58a']
 };
 function glass(kind, cls) {
   const [a, b, halo] = TINT[kind] || TINT.messiah, n = 16;
@@ -2887,7 +2880,7 @@ function botMove(g, p) {
     const kind = Math.random() < .85 ? any(v.miracle.offer) : 'pass', dead = g.players.filter(q => !q.alive);
     return { t: 'miracle', kind, target: kind === 'resurrection' ? any(dead).id : null };
   }
-  if (v.deal && v.deal.is === 'open' && p.role !== 'messiah' && Math.random() < .03) return { t: 'deal' };
+  if (v.deal && v.deal.is === 'open' && Math.random() < .01) return { t: 'deal' };
   if (v.pawn && v.pawn.open && !v.pawn.order) {
     const t = any(living.filter(q => q.role !== 'mafia' && q.id !== v.pawn.id)) || p;
     return { t: 'order', text: any(['Accuse # of being mafia.', 'Raise your hand to vote # out.']).replace('#', t.name) };
@@ -2929,7 +2922,7 @@ function paint(...kids) {
   const f = id && document.getElementById(id);
   if (f) { f.focus({ preventScroll: true }); try { if (sel != null) f.setSelectionRange(sel, sel); } catch (e) {} }
 }
-// God's game lives in this tab only: it survives a refresh and is erased when the tab closes.
+// The Devil's game lives in this tab only: it survives a refresh and is erased when the tab closes.
 // Phones keep just a name, room code and rejoin key, so a player can get back to their seat.
 const shelf = k => k === 'host' ? sessionStorage : localStorage;
 const store = {
@@ -2963,10 +2956,10 @@ function showFlash(f) {
 function hideFlash() { clearTimeout(flashTimer); document.getElementById('flash').className = ''; }
 document.getElementById('flash').addEventListener('click', hideFlash);
 
-// God's screen shows every secret, so it can be covered when the tablet is on the table.
+// The Devil's screen shows every secret, so it can be covered when the tablet is on the table.
 function coverScreen() {
   const el = document.getElementById('flash'); clearTimeout(flashTimer);
-  el.className = 'show cover'; el.replaceChildren(glass('messiah'), h('div', { class: 'stamp' }, 'Messiah'), h('span', {}, 'God, tap to uncover'));
+  el.className = 'show cover'; el.replaceChildren(glass('devil'), h('div', { class: 'stamp' }, 'The Devil is watching'), h('span', {}, 'Devil, tap to uncover'));
 }
 
 // ---------- Home ----------
@@ -2991,16 +2984,16 @@ function home(msg) {
       btn('Join game', 'primary', join)),
     !code && h('section', { class: 'card' },
       h('h2', {}, 'Running the game?'),
-      h('p', {}, 'God opens the room on a tablet and keeps this page open until the game ends.'),
+      h('p', {}, 'Whoever runs the game plays the Devil. Open the room on a tablet and keep this page open until the game ends.'),
       saved && btn('Return to room ' + saved.code, 'primary', () => startHost(saved)),
       btn('Open a new room', '', () => startHost(null))),
     !code && h('section', { class: 'card' },
       h('h2', {}, 'Practise alone'),
-      h('p', {}, 'Be God with eight bots, and look inside any of their phones. No other devices or internet needed.'),
+      h('p', {}, 'Be the Devil with eight bots, and look inside any of their phones. No other devices or internet needed.'),
       btn('Start a practice game', '', startPractice)));
 }
 
-// ---------- God ----------
+// ---------- The Devil ----------
 let G = null, ui = {}, conns = new Map(), undo = null, hostPeer = null, askTimer = null;
 function freshGame(code) { return { code, phase: 'lobby', round: 1, players: [], ballots: [], open: null, night: null, outs: [], used: [], flashes: 0, askEvery: 0 }; }
 const saveHost = () => store.set('host', G);
@@ -3022,6 +3015,12 @@ function startPractice() {
   shuffle(['mafia', 'mafia', 'messiah', 'doctor', 'detective', 'worker', 'villager', 'villager']).forEach(r => addBot(g, r));
   startHost(g); saveHost();
 }
+// The offer closes by itself, and seconds tick on every screen that shows them
+setInterval(() => {
+  if (G && G.phase === 'play' && G.deal && G.deal.state === 'open' && G.deal.until && Date.now() > G.deal.until) { closeDeal(G); sync(); }
+  document.querySelectorAll('[data-until]').forEach(e => { e.textContent = Math.max(0, Math.ceil((e.dataset.until - Date.now()) / 1000)); });
+}, 250);
+const secondsLeft = until => h('b', { class: 'count', 'data-until': until }, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
 // Bots act one at a time, like people reaching for their phones
 setInterval(() => {
   if (!G || G.phase !== 'play') return;
@@ -3061,7 +3060,7 @@ function onPlayerMessage(c, m) {
     let p = G.players.find(x => x.secret === secret);
     if (!p) {
       if (secret.length < 10 || !name) return;
-      if (G.phase !== 'lobby') return c.send({ t: 'no', why: 'This game has already started. Ask God to let you in next game.' });
+      if (G.phase !== 'lobby') return c.send({ t: 'no', why: 'This game has already started. Ask the Devil to let you in next game.' });
       if (G.players.some(x => x.name.toLowerCase() === name.toLowerCase())) return c.send({ t: 'no', why: 'Someone is already using that name. Try another.' });
       p = { id: newId(), secret, name, alive: true, role: null, score: RULES.start, trend: 0, inbox: [] };
       G.players.push(p);
@@ -3083,7 +3082,7 @@ function act(p, m) {
   if (G.phase !== 'play') return;
   if (m.t === 'vote') castVote(G, p.id, m.target, m.ballot);
   if (m.t === 'miracle') chooseMiracle(G, p.id, m.kind, m.target);
-  if (m.t === 'deal') takeDeal(G, p.id);
+  if (m.t === 'deal') reachDeal(G, p.id);
   if (m.t === 'order') giveOrder(G, p.id, m.text);
   if (!p.alive && m.t === 'whisper') {
     const to = byId(G, m.to), text = String(m.text || '').trim().slice(0, 120);
@@ -3137,9 +3136,9 @@ function drawHost() {
   const god = [h('div', { class: 'col first' }, drawControls()), h('div', { class: 'col second' }, drawTable(), drawSecrets(), drawStory(G.log))];
   const head = h('div', { class: 'head full' }, h('h1', {}, 'Round ' + G.round), h('small', {}, alive(G).length + ' alive, ' + plural(alive(G).filter(p => p.role === 'mafia').length, 'mafia').replace('mafias', 'mafia')),
     btn('Cover screen', 'mini', coverScreen));
-  const tabs = bots && !wide && h('div', { class: 'tabs full' }, [[null, 'God\u2019s tablet'], [ui.phone || G.players[0].id, 'Players\u2019 phones']].map(([v, l]) =>
+  const tabs = bots && !wide && h('div', { class: 'tabs full' }, [[null, 'Devil\u2019s tablet'], [ui.phone || G.players[0].id, 'Players\u2019 phones']].map(([v, l]) =>
     h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!v === !!phones), onclick: () => { ui.phone = v; if (!v) ui.mine = null; drawHost(); scrollTo(0, 0); } }, l)));
-  if (phones && !wide) return paint(net, tabs, h('div', { class: 'full col' }, !bots && btn('Back to God\u2019s tablet', '', () => { ui.phone = null; drawHost(); }), drawPhone(phones)));
+  if (phones && !wide) return paint(net, tabs, h('div', { class: 'full col' }, !bots && btn('Back to the Devil\u2019s tablet', '', () => { ui.phone = null; drawHost(); }), drawPhone(phones)));
   if (bots && wide && !phones) ui.phone = G.players[0].id;
   paint(net, tabs, head, h('div', { class: 'desk full' + (wide && ui.phone ? ' withphone' : '') }, god, wide && ui.phone && h('div', { class: 'col phonecol' }, drawPhone(byId(G, ui.phone)))));
 }
@@ -3168,9 +3167,10 @@ function voteOut(id) {
 }
 function goNext() {
   remember(); const r = nextRound(G); G.lastAsk = Date.now();
-  roomFlash([r.risen.length && r.risen.map(p => p.name).join(' and ') + ' has returned from the dead.', r.fallen.length && r.fallen.map(p => p.name).join(' and ') + (r.fallen.length > 1 ? ' have died.' : ' has died.'), r.deal && 'The Devil offers everyone a deal. The first to accept takes it.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.risen.length || r.deal ? 'devil' : r.fallen.length ? 'ghost' : 'devil');
+  if (r.deal) G.deal.until = Date.now() + (DEAL.seconds + 4) * 1000;   // 4 seconds for the flash
+  roomFlash([r.risen.length && r.risen.map(p => p.name).join(' and ') + ' has returned from the dead.', r.fallen.length && r.fallen.map(p => p.name).join(' and ') + (r.fallen.length > 1 ? ' have died.' : ' has died.'), r.deal && 'The Devil has an offer. Look at your phones.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.risen.length || r.deal ? 'devil' : r.fallen.length ? 'ghost' : 'devil');
 }
-// The step God should do now
+// The step the Devil should do now
 function stepNow() {
   if (!G.night) return 'night';
   if (G.open || !G.ballots.length) return 'vote';
@@ -3192,7 +3192,7 @@ function drawLobby() {
   const why = n < 4 ? 'You need at least 4 players.' : un ? plural(un, 'player') + ' still need' + (un === 1 ? 's' : '') + ' a role.' :
     !maf ? 'Someone has to be mafia.' : maf * 2 >= n ? 'Too many mafia. They must be fewer than half the table.' : '';
   return h('div', { class: 'desk full' },
-    G.practice ? h('section', { class: 'card room' }, glass('messiah', 'lobbyglass'), h('h2', {}, 'Practice game'), h('p', {}, 'Bots play every seat. You are God. Change any role, or start as it is.'), btn('Leave practice', 'text', endRoom))
+    G.practice ? h('section', { class: 'card room' }, glass('devil', 'lobbyglass'), h('h2', {}, 'Practice game'), h('p', {}, 'Bots play every seat. You are the Devil. Change any role, or start as it is.'), btn('Leave practice', 'text', endRoom))
     : h('section', { class: 'card room' }, h('h2', {}, 'Room code'), h('div', { class: 'code' }, G.code), qrBox(),
       h('p', {}, 'Scan this, or open the same site and type the code.'),
       btn(ui.copied ? 'Link copied' : 'Copy join link', '', () => navigator.clipboard && navigator.clipboard.writeText(joinUrl()).then(() => { ui.copied = 1; drawHost(); })),
@@ -3202,7 +3202,7 @@ function drawLobby() {
       !n && h('p', {}, 'Players appear here as they join.'),
       G.players.map(p => h('div', { class: 'assign' },
         h('div', { class: 'who' }, icon(p.role || 'pawn'), h('b', {}, p.name), p.bot ? h('small', {}, 'bot') : !online(p) && h('small', {}, 'offline'),
-          h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'God removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
+          h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'The Devil removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
         h('div', { class: 'chips' }, Object.entries(ROLES).map(([k, r]) => h('button', { type: 'button', class: 'chip ' + k, 'aria-pressed': String(p.role === k), onclick: () => { if (k === 'messiah') G.players.forEach(q => { if (q.role === k) q.role = null; }); p.role = k; saveHost(); drawHost(); } }, r.name))))),
       n < BOT_NAMES.length && btn('Add a bot player', '', () => { addBot(G); sync(); }),
       why && h('p', { class: 'hint' }, why),
@@ -3239,7 +3239,7 @@ function drawSecrets() {
   const left = Object.keys(MIRACLES).filter(k => !(G.used || []).includes(k)).map(k => MIRACLES[k].name);
   return h('section', { class: 'card' }, h('h2', {}, 'Only you know'), h('div', { class: 'facts' },
     det && G.file && row('detective', det.name + '\u2019s case file: ', G.file.map((id, i) => [i ? ', ' : '', h('span', { class: byId(G, id).role === 'mafia' ? 'role mafia' : byId(G, id).alive ? '' : 'dead' }, byId(G, id).name)]), '.'),
-    hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? 'The Devil\u2019s deal is waiting. If nobody takes it before the suspicion vote, a mafia gets it.' : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
+    hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? ['The deal closes in ', secondsLeft(hx.until), ' seconds. ', hx.hands.length ? 'Reached for it: ' + hx.hands.map(i => byId(G, i).name).join(', ') + '.' : 'Nobody has reached for it.'] : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
     hl && row('devil', hl.name + (hl.rising ? ' is dead, but the Devil brings them back next round.' : ' earned the Devil\u2019s deal and will come back once.')),
     m && row('messiah', !m.alive ? m.name + ' is dead, so the miracles have stopped.' : c ? (c.kind === 'pass' ? m.name + ' let this round pass.' : m.name + (c.done ? ' performed ' : ' has chosen ') + MIRACLES[c.kind].name + '.')
       : G.offer ? m.name + ' is choosing between ' + G.offer.map(k => MIRACLES[k].name).join(' and ') + '.' : m.name + ' chooses a miracle during the suspicion vote.'),
@@ -3342,7 +3342,7 @@ setInterval(() => {
 window.addEventListener('beforeunload', e => { if (G && G.phase === 'play' && !G.practice) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- Player ----------
-let heard = 0;   // last time God's tablet was heard from
+let heard = 0;   // last time the Devil's tablet was heard from
 let P = null, V = null, pu = {}, peer = null, link = null, retry = null, lastFlash = 0;
 function startPlayer(s) { P = s; V = null; pu = {}; lastFlash = store.get('seen') || 0; keepAwake(); drawPlayer(); connect(); }
 function connect() {
@@ -3361,7 +3361,7 @@ function connect() {
       heard = Date.now();
       if (m.t === 'ping') return void c.send({ t: 'pong' });
       if (m.t === 'no') { quit(m.why); return; }
-      if (m.t === 'end') { quit('God closed the room.'); return; }
+      if (m.t === 'end') { quit('The Devil closed the room.'); return; }
       if (m.t !== 'view') return;
       clearTimeout(retry); link = c; pu.missing = 0; pu.slow = false;
       if (!V || V.round !== m.view.round || V.phase !== m.view.phase) { pu.pick = null; pu.to = null; pu.text = ''; pu.role = false; pu.mk = pu.mt = pu.on = null; pu.ot = ''; }
@@ -3377,9 +3377,9 @@ function connect() {
   });
   p.on('error', e => {
     if (e.type === 'peer-unavailable') {
-      if (!V && !store.get('player')) return quit('No room with that code. Check it with God.');
+      if (!V && !store.get('player')) return quit('No room with that code. Check it with the Devil.');
       pu.missing = pu.missing || Date.now();
-      if (Date.now() - pu.missing > (window.MESSIAH_GONE || 120000)) return quit('God has left, so this game is over.');
+      if (Date.now() - pu.missing > (window.MESSIAH_GONE || 120000)) return quit('The Devil has left, so this game is over.');
     }
     again(3000);
   });
@@ -3402,7 +3402,7 @@ function people(list, picked, onpick) {
 }
 function drawPlayer() {
   if (!P) return;
-  const bar = !link && h('div', { class: 'notice' }, V || pu.missing ? 'Lost God\u2019s tablet. Reconnecting\u2026' : 'Finding the room\u2026',
+  const bar = !link && h('div', { class: 'notice' }, V || pu.missing ? 'Lost the Devil\u2019s tablet. Reconnecting\u2026' : 'Finding the room\u2026',
     pu.slow && ' If this keeps happening, try switching between Wi-Fi and mobile data.');
   const leave = btn(pu.sure ? 'Tap again to leave' : 'Leave', 'text', () => { if (!pu.sure) { pu.sure = 1; return drawPlayer(); } send({ t: 'leave' }); quit(); });
   paint(bar, V && playerScreen(V, pu, send, drawPlayer), (!V || V.phase !== 'play') && leave);
@@ -3411,7 +3411,7 @@ function drawPlayer() {
 function playerScreen(V, pu, send, redraw) {
   const me = V.me, others = V.players.filter(p => p.alive && p.id !== me.id), card = (cls, ...k) => h('section', { class: 'card ' + cls }, ...k);
   const pane = (kind, title, ...k) => card('window', glass(kind), h('div', {}, h('h2', {}, title), ...k));
-  if (V.phase === 'lobby') return [card('rolecard', glass('messiah'), h('h1', {}, 'You\u2019re in, ' + me.name), h('p', {}, 'God is handing out roles. Keep this page open.')),
+  if (V.phase === 'lobby') return [card('rolecard', glass('messiah'), h('h1', {}, 'You\u2019re in, ' + me.name), h('p', {}, 'The Devil is handing out roles. Keep this page open.')),
     card('', h('h2', {}, 'At the table'), h('ul', {}, V.players.map(p => h('li', {}, h('span', { class: 'nm' }, p.name)))))];
   if (V.phase === 'over') return [endCard(V.winner, V.players, V.bestGhost), drawStory(V.log, 'What really happened')];
 
@@ -3425,17 +3425,19 @@ function playerScreen(V, pu, send, redraw) {
 
   // Real tasks and empty threats look the same
   const demand = t => card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'The Devil demands'), h('p', {}, 'Do this at the table this round, or you die. Say what you like about it, but never show your screen.'))), h('p', {}), h('blockquote', {}, t));
+  // Phones count down from when they heard, so their clocks don't have to agree
+  if (V.deal && V.deal.left != null && pu.heardDeal !== V) { pu.heardDeal = V; pu.until = Date.now() + V.deal.left; }
   const hx = V.deal, deal = !hx ? null : hx.is === 'suspect' ? pane('warn', 'All eyes are on you', h('p', {}, 'You are the most suspected player. You could die this round.'))
     : hx.is === 'gone' ? pane('devil', 'The deal is taken', h('p', {}, 'Someone at this table has a deal with the Devil.'))
     : hx.is === 'messiah' ? pane('messiah', 'You are the Messiah', h('p', {}, 'You can\u2019t take the Devil\u2019s deal. Someone else still can.'))
+    : hx.is === 'waiting' ? pane('devil', 'You reached for it', h('p', {}, 'The Devil decides who gets it. He answers in ', secondsLeft(pu.until), ' seconds.'))
     : hx.is === 'holder' ? pane('devil', 'You made the deal', h('p', {}, 'The Devil\u2019s task will appear here after a suspicion vote. Do it, or die. You can tell people or lie about it, but never show your screen.'))
     : hx.is === 'task' ? demand(hx.text)
-    : card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'Make a deal with the Devil?'), h('p', {}, 'Die, and you come back to life once. But the town must earn it: do his task, or die.'))), h('p', {}),
-      h('p', {}, h('b', {}, 'If nobody takes it, he gives it to his mafia, with no task at all.')),
-      btn('Take the deal', 'danger', () => send({ t: 'deal' })), h('p', { class: 'hint' }, 'The first person to accept gets it. The offer ends when the suspicion vote opens.'));
-  const wears = V.wears ? pane('devil', 'The Devil owes you', h('p', {}, 'The next time you die, you come back a round later. Only you and God know.'))
+    : card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'Make a deal with the Devil?'), h('p', {}, 'Die, and I bring you back once. All I ask is one small task. Refuse it, and you die.'))), h('p', {}),
+      h('p', {}, h('b', {}, 'If no villager takes it in time, my mafia get it for nothing.')),
+      btn('Take the deal', 'danger', () => send({ t: 'deal' })), h('p', { class: 'timer' }, secondsLeft(pu.until), ' seconds left'));
+  const wears = V.wears ? pane('devil', 'The Devil owes you', h('p', {}, 'The next time you die, you come back a round later. Only you and the Devil know.'))
     : V.rising ? pane('devil', 'You will return', h('p', {}, 'The Devil brings you back when the next round starts. Tell no one.'))
-    : V.exorcised ? pane('exorcism', 'Your deal is broken', h('p', {}, 'The Messiah\u2019s miracle ended it, so you won\u2019t come back.'))
     : V.byDeal ? pane('devil', 'You are back', h('p', {}, 'The Devil owes you nothing now. Next time, you stay dead.')) : null;
   if (!me.alive) return [top, wears,
     card('ghost', h('div', { class: 'window' }, glass('ghost'), h('div', {}, h('h1', {}, 'You\u2019re a ghost'), h('p', {}, 'Stay silent in the room. Whisper here instead.'))), h('p', {}),
@@ -3453,7 +3455,7 @@ function playerScreen(V, pu, send, redraw) {
   const b = V.ballot, role = ROLES[me.role], mi = V.miracle, bk = V.back, pw = V.pawn, dead = V.players.filter(p => !p.alive);
   return [top,
     b && card('vote', h('h1', {}, 'Who is mafia?'),
-      b.voted ? h('p', {}, 'Your vote is in. Only God and the Devil can see it.')
+      b.voted ? h('p', {}, 'Your vote is in. Only the Devil can see it.')
         : [people(others, pu.pick, id => { pu.pick = id; redraw(); }),
           btn('Lock in vote', 'primary', () => send({ t: 'vote', target: pu.pick, ballot: b.id }), { disabled: !pu.pick })]),
     mi && card('omen', h('h2', {}, 'Your miracle'),
@@ -3469,11 +3471,11 @@ function playerScreen(V, pu, send, redraw) {
       !bk.pawn ? h('p', {}, bk.freed ? 'You followed your orders. The mafia have no hold on you now.' : 'Nobody controls you, and you are on the same side as before.')
         : bk.order ? h('p', {}, 'The mafia have sent an order. Do it at the table this round, or you die again.')
           : h('p', {}, 'You still win with your own side. But when an order from the mafia appears here, follow it or die again. ' + plural(bk.left, 'order') + ' and you are free.')),
-    bk && bk.pawn && bk.order && card('', h('h2', {}, 'Your order'), h('blockquote', {}, bk.order), h('p', {}, 'God is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))),
+    bk && bk.pawn && bk.order && card('', h('h2', {}, 'Your order'), h('blockquote', {}, bk.order), h('p', {}, 'The Devil is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))),
     pw && card('', h('h2', {}, icon('pawn'), pw.name + ' is your pawn'),
       pw.order ? [h('p', {}, 'This round\u2019s order:'), h('blockquote', {}, pw.order)]
         : !pw.open ? h('p', {}, 'You can send an order once the suspicion vote opens. They won\u2019t know who sent it.')
-        : [h('p', {}, 'Order something God can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; redraw(); }),
+        : [h('p', {}, 'Order something the Devil can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; redraw(); }),
           pu.on && h('div', { class: 'chips' }, ['Accuse # of being mafia.', 'Defend # out loud.', 'Raise your hand to vote # out.'].map(t => t.replace('#', V.players.find(p => p.id === pu.on).name)).map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.ot = t; redraw(); } }, t))),
           h('label', { for: 'o' }, 'Order'),
           h('textarea', { id: 'o', maxlength: 120, rows: 2, value: pu.ot || '', oninput: e => { pu.ot = e.target.value; document.getElementById('os').disabled = !pu.ot.trim(); } }),

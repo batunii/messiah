@@ -20,7 +20,7 @@ function paint(...kids) {
   const f = id && document.getElementById(id);
   if (f) { f.focus({ preventScroll: true }); try { if (sel != null) f.setSelectionRange(sel, sel); } catch (e) {} }
 }
-// God's game lives in this tab only: it survives a refresh and is erased when the tab closes.
+// The Devil's game lives in this tab only: it survives a refresh and is erased when the tab closes.
 // Phones keep just a name, room code and rejoin key, so a player can get back to their seat.
 const shelf = k => k === 'host' ? sessionStorage : localStorage;
 const store = {
@@ -54,10 +54,10 @@ function showFlash(f) {
 function hideFlash() { clearTimeout(flashTimer); document.getElementById('flash').className = ''; }
 document.getElementById('flash').addEventListener('click', hideFlash);
 
-// God's screen shows every secret, so it can be covered when the tablet is on the table.
+// The Devil's screen shows every secret, so it can be covered when the tablet is on the table.
 function coverScreen() {
   const el = document.getElementById('flash'); clearTimeout(flashTimer);
-  el.className = 'show cover'; el.replaceChildren(glass('messiah'), h('div', { class: 'stamp' }, 'Messiah'), h('span', {}, 'God, tap to uncover'));
+  el.className = 'show cover'; el.replaceChildren(glass('devil'), h('div', { class: 'stamp' }, 'The Devil is watching'), h('span', {}, 'Devil, tap to uncover'));
 }
 
 // ---------- Home ----------
@@ -82,16 +82,16 @@ function home(msg) {
       btn('Join game', 'primary', join)),
     !code && h('section', { class: 'card' },
       h('h2', {}, 'Running the game?'),
-      h('p', {}, 'God opens the room on a tablet and keeps this page open until the game ends.'),
+      h('p', {}, 'Whoever runs the game plays the Devil. Open the room on a tablet and keep this page open until the game ends.'),
       saved && btn('Return to room ' + saved.code, 'primary', () => startHost(saved)),
       btn('Open a new room', '', () => startHost(null))),
     !code && h('section', { class: 'card' },
       h('h2', {}, 'Practise alone'),
-      h('p', {}, 'Be God with eight bots, and look inside any of their phones. No other devices or internet needed.'),
+      h('p', {}, 'Be the Devil with eight bots, and look inside any of their phones. No other devices or internet needed.'),
       btn('Start a practice game', '', startPractice)));
 }
 
-// ---------- God ----------
+// ---------- The Devil ----------
 let G = null, ui = {}, conns = new Map(), undo = null, hostPeer = null, askTimer = null;
 function freshGame(code) { return { code, phase: 'lobby', round: 1, players: [], ballots: [], open: null, night: null, outs: [], used: [], flashes: 0, askEvery: 0 }; }
 const saveHost = () => store.set('host', G);
@@ -113,6 +113,12 @@ function startPractice() {
   shuffle(['mafia', 'mafia', 'messiah', 'doctor', 'detective', 'worker', 'villager', 'villager']).forEach(r => addBot(g, r));
   startHost(g); saveHost();
 }
+// The offer closes by itself, and seconds tick on every screen that shows them
+setInterval(() => {
+  if (G && G.phase === 'play' && G.deal && G.deal.state === 'open' && G.deal.until && Date.now() > G.deal.until) { closeDeal(G); sync(); }
+  document.querySelectorAll('[data-until]').forEach(e => { e.textContent = Math.max(0, Math.ceil((e.dataset.until - Date.now()) / 1000)); });
+}, 250);
+const secondsLeft = until => h('b', { class: 'count', 'data-until': until }, Math.max(0, Math.ceil((until - Date.now()) / 1000)));
 // Bots act one at a time, like people reaching for their phones
 setInterval(() => {
   if (!G || G.phase !== 'play') return;
@@ -152,7 +158,7 @@ function onPlayerMessage(c, m) {
     let p = G.players.find(x => x.secret === secret);
     if (!p) {
       if (secret.length < 10 || !name) return;
-      if (G.phase !== 'lobby') return c.send({ t: 'no', why: 'This game has already started. Ask God to let you in next game.' });
+      if (G.phase !== 'lobby') return c.send({ t: 'no', why: 'This game has already started. Ask the Devil to let you in next game.' });
       if (G.players.some(x => x.name.toLowerCase() === name.toLowerCase())) return c.send({ t: 'no', why: 'Someone is already using that name. Try another.' });
       p = { id: newId(), secret, name, alive: true, role: null, score: RULES.start, trend: 0, inbox: [] };
       G.players.push(p);
@@ -174,7 +180,7 @@ function act(p, m) {
   if (G.phase !== 'play') return;
   if (m.t === 'vote') castVote(G, p.id, m.target, m.ballot);
   if (m.t === 'miracle') chooseMiracle(G, p.id, m.kind, m.target);
-  if (m.t === 'deal') takeDeal(G, p.id);
+  if (m.t === 'deal') reachDeal(G, p.id);
   if (m.t === 'order') giveOrder(G, p.id, m.text);
   if (!p.alive && m.t === 'whisper') {
     const to = byId(G, m.to), text = String(m.text || '').trim().slice(0, 120);
@@ -228,9 +234,9 @@ function drawHost() {
   const god = [h('div', { class: 'col first' }, drawControls()), h('div', { class: 'col second' }, drawTable(), drawSecrets(), drawStory(G.log))];
   const head = h('div', { class: 'head full' }, h('h1', {}, 'Round ' + G.round), h('small', {}, alive(G).length + ' alive, ' + plural(alive(G).filter(p => p.role === 'mafia').length, 'mafia').replace('mafias', 'mafia')),
     btn('Cover screen', 'mini', coverScreen));
-  const tabs = bots && !wide && h('div', { class: 'tabs full' }, [[null, 'God\u2019s tablet'], [ui.phone || G.players[0].id, 'Players\u2019 phones']].map(([v, l]) =>
+  const tabs = bots && !wide && h('div', { class: 'tabs full' }, [[null, 'Devil\u2019s tablet'], [ui.phone || G.players[0].id, 'Players\u2019 phones']].map(([v, l]) =>
     h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!v === !!phones), onclick: () => { ui.phone = v; if (!v) ui.mine = null; drawHost(); scrollTo(0, 0); } }, l)));
-  if (phones && !wide) return paint(net, tabs, h('div', { class: 'full col' }, !bots && btn('Back to God\u2019s tablet', '', () => { ui.phone = null; drawHost(); }), drawPhone(phones)));
+  if (phones && !wide) return paint(net, tabs, h('div', { class: 'full col' }, !bots && btn('Back to the Devil\u2019s tablet', '', () => { ui.phone = null; drawHost(); }), drawPhone(phones)));
   if (bots && wide && !phones) ui.phone = G.players[0].id;
   paint(net, tabs, head, h('div', { class: 'desk full' + (wide && ui.phone ? ' withphone' : '') }, god, wide && ui.phone && h('div', { class: 'col phonecol' }, drawPhone(byId(G, ui.phone)))));
 }
@@ -259,9 +265,10 @@ function voteOut(id) {
 }
 function goNext() {
   remember(); const r = nextRound(G); G.lastAsk = Date.now();
-  roomFlash([r.risen.length && r.risen.map(p => p.name).join(' and ') + ' has returned from the dead.', r.fallen.length && r.fallen.map(p => p.name).join(' and ') + (r.fallen.length > 1 ? ' have died.' : ' has died.'), r.deal && 'The Devil offers everyone a deal. The first to accept takes it.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.risen.length || r.deal ? 'devil' : r.fallen.length ? 'ghost' : 'devil');
+  if (r.deal) G.deal.until = Date.now() + (DEAL.seconds + 4) * 1000;   // 4 seconds for the flash
+  roomFlash([r.risen.length && r.risen.map(p => p.name).join(' and ') + ' has returned from the dead.', r.fallen.length && r.fallen.map(p => p.name).join(' and ') + (r.fallen.length > 1 ? ' have died.' : ' has died.'), r.deal && 'The Devil has an offer. Look at your phones.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.risen.length || r.deal ? 'devil' : r.fallen.length ? 'ghost' : 'devil');
 }
-// The step God should do now
+// The step the Devil should do now
 function stepNow() {
   if (!G.night) return 'night';
   if (G.open || !G.ballots.length) return 'vote';
@@ -283,7 +290,7 @@ function drawLobby() {
   const why = n < 4 ? 'You need at least 4 players.' : un ? plural(un, 'player') + ' still need' + (un === 1 ? 's' : '') + ' a role.' :
     !maf ? 'Someone has to be mafia.' : maf * 2 >= n ? 'Too many mafia. They must be fewer than half the table.' : '';
   return h('div', { class: 'desk full' },
-    G.practice ? h('section', { class: 'card room' }, glass('messiah', 'lobbyglass'), h('h2', {}, 'Practice game'), h('p', {}, 'Bots play every seat. You are God. Change any role, or start as it is.'), btn('Leave practice', 'text', endRoom))
+    G.practice ? h('section', { class: 'card room' }, glass('devil', 'lobbyglass'), h('h2', {}, 'Practice game'), h('p', {}, 'Bots play every seat. You are the Devil. Change any role, or start as it is.'), btn('Leave practice', 'text', endRoom))
     : h('section', { class: 'card room' }, h('h2', {}, 'Room code'), h('div', { class: 'code' }, G.code), qrBox(),
       h('p', {}, 'Scan this, or open the same site and type the code.'),
       btn(ui.copied ? 'Link copied' : 'Copy join link', '', () => navigator.clipboard && navigator.clipboard.writeText(joinUrl()).then(() => { ui.copied = 1; drawHost(); })),
@@ -293,7 +300,7 @@ function drawLobby() {
       !n && h('p', {}, 'Players appear here as they join.'),
       G.players.map(p => h('div', { class: 'assign' },
         h('div', { class: 'who' }, icon(p.role || 'pawn'), h('b', {}, p.name), p.bot ? h('small', {}, 'bot') : !online(p) && h('small', {}, 'offline'),
-          h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'God removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
+          h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'The Devil removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
         h('div', { class: 'chips' }, Object.entries(ROLES).map(([k, r]) => h('button', { type: 'button', class: 'chip ' + k, 'aria-pressed': String(p.role === k), onclick: () => { if (k === 'messiah') G.players.forEach(q => { if (q.role === k) q.role = null; }); p.role = k; saveHost(); drawHost(); } }, r.name))))),
       n < BOT_NAMES.length && btn('Add a bot player', '', () => { addBot(G); sync(); }),
       why && h('p', { class: 'hint' }, why),
@@ -330,7 +337,7 @@ function drawSecrets() {
   const left = Object.keys(MIRACLES).filter(k => !(G.used || []).includes(k)).map(k => MIRACLES[k].name);
   return h('section', { class: 'card' }, h('h2', {}, 'Only you know'), h('div', { class: 'facts' },
     det && G.file && row('detective', det.name + '\u2019s case file: ', G.file.map((id, i) => [i ? ', ' : '', h('span', { class: byId(G, id).role === 'mafia' ? 'role mafia' : byId(G, id).alive ? '' : 'dead' }, byId(G, id).name)]), '.'),
-    hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? 'The Devil\u2019s deal is waiting. If nobody takes it before the suspicion vote, a mafia gets it.' : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
+    hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? ['The deal closes in ', secondsLeft(hx.until), ' seconds. ', hx.hands.length ? 'Reached for it: ' + hx.hands.map(i => byId(G, i).name).join(', ') + '.' : 'Nobody has reached for it.'] : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
     hl && row('devil', hl.name + (hl.rising ? ' is dead, but the Devil brings them back next round.' : ' earned the Devil\u2019s deal and will come back once.')),
     m && row('messiah', !m.alive ? m.name + ' is dead, so the miracles have stopped.' : c ? (c.kind === 'pass' ? m.name + ' let this round pass.' : m.name + (c.done ? ' performed ' : ' has chosen ') + MIRACLES[c.kind].name + '.')
       : G.offer ? m.name + ' is choosing between ' + G.offer.map(k => MIRACLES[k].name).join(' and ') + '.' : m.name + ' chooses a miracle during the suspicion vote.'),
@@ -433,7 +440,7 @@ setInterval(() => {
 window.addEventListener('beforeunload', e => { if (G && G.phase === 'play' && !G.practice) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- Player ----------
-let heard = 0;   // last time God's tablet was heard from
+let heard = 0;   // last time the Devil's tablet was heard from
 let P = null, V = null, pu = {}, peer = null, link = null, retry = null, lastFlash = 0;
 function startPlayer(s) { P = s; V = null; pu = {}; lastFlash = store.get('seen') || 0; keepAwake(); drawPlayer(); connect(); }
 function connect() {
@@ -452,7 +459,7 @@ function connect() {
       heard = Date.now();
       if (m.t === 'ping') return void c.send({ t: 'pong' });
       if (m.t === 'no') { quit(m.why); return; }
-      if (m.t === 'end') { quit('God closed the room.'); return; }
+      if (m.t === 'end') { quit('The Devil closed the room.'); return; }
       if (m.t !== 'view') return;
       clearTimeout(retry); link = c; pu.missing = 0; pu.slow = false;
       if (!V || V.round !== m.view.round || V.phase !== m.view.phase) { pu.pick = null; pu.to = null; pu.text = ''; pu.role = false; pu.mk = pu.mt = pu.on = null; pu.ot = ''; }
@@ -468,9 +475,9 @@ function connect() {
   });
   p.on('error', e => {
     if (e.type === 'peer-unavailable') {
-      if (!V && !store.get('player')) return quit('No room with that code. Check it with God.');
+      if (!V && !store.get('player')) return quit('No room with that code. Check it with the Devil.');
       pu.missing = pu.missing || Date.now();
-      if (Date.now() - pu.missing > (window.MESSIAH_GONE || 120000)) return quit('God has left, so this game is over.');
+      if (Date.now() - pu.missing > (window.MESSIAH_GONE || 120000)) return quit('The Devil has left, so this game is over.');
     }
     again(3000);
   });
@@ -493,7 +500,7 @@ function people(list, picked, onpick) {
 }
 function drawPlayer() {
   if (!P) return;
-  const bar = !link && h('div', { class: 'notice' }, V || pu.missing ? 'Lost God\u2019s tablet. Reconnecting\u2026' : 'Finding the room\u2026',
+  const bar = !link && h('div', { class: 'notice' }, V || pu.missing ? 'Lost the Devil\u2019s tablet. Reconnecting\u2026' : 'Finding the room\u2026',
     pu.slow && ' If this keeps happening, try switching between Wi-Fi and mobile data.');
   const leave = btn(pu.sure ? 'Tap again to leave' : 'Leave', 'text', () => { if (!pu.sure) { pu.sure = 1; return drawPlayer(); } send({ t: 'leave' }); quit(); });
   paint(bar, V && playerScreen(V, pu, send, drawPlayer), (!V || V.phase !== 'play') && leave);
@@ -502,7 +509,7 @@ function drawPlayer() {
 function playerScreen(V, pu, send, redraw) {
   const me = V.me, others = V.players.filter(p => p.alive && p.id !== me.id), card = (cls, ...k) => h('section', { class: 'card ' + cls }, ...k);
   const pane = (kind, title, ...k) => card('window', glass(kind), h('div', {}, h('h2', {}, title), ...k));
-  if (V.phase === 'lobby') return [card('rolecard', glass('messiah'), h('h1', {}, 'You\u2019re in, ' + me.name), h('p', {}, 'God is handing out roles. Keep this page open.')),
+  if (V.phase === 'lobby') return [card('rolecard', glass('messiah'), h('h1', {}, 'You\u2019re in, ' + me.name), h('p', {}, 'The Devil is handing out roles. Keep this page open.')),
     card('', h('h2', {}, 'At the table'), h('ul', {}, V.players.map(p => h('li', {}, h('span', { class: 'nm' }, p.name)))))];
   if (V.phase === 'over') return [endCard(V.winner, V.players, V.bestGhost), drawStory(V.log, 'What really happened')];
 
@@ -516,17 +523,19 @@ function playerScreen(V, pu, send, redraw) {
 
   // Real tasks and empty threats look the same
   const demand = t => card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'The Devil demands'), h('p', {}, 'Do this at the table this round, or you die. Say what you like about it, but never show your screen.'))), h('p', {}), h('blockquote', {}, t));
+  // Phones count down from when they heard, so their clocks don't have to agree
+  if (V.deal && V.deal.left != null && pu.heardDeal !== V) { pu.heardDeal = V; pu.until = Date.now() + V.deal.left; }
   const hx = V.deal, deal = !hx ? null : hx.is === 'suspect' ? pane('warn', 'All eyes are on you', h('p', {}, 'You are the most suspected player. You could die this round.'))
     : hx.is === 'gone' ? pane('devil', 'The deal is taken', h('p', {}, 'Someone at this table has a deal with the Devil.'))
     : hx.is === 'messiah' ? pane('messiah', 'You are the Messiah', h('p', {}, 'You can\u2019t take the Devil\u2019s deal. Someone else still can.'))
+    : hx.is === 'waiting' ? pane('devil', 'You reached for it', h('p', {}, 'The Devil decides who gets it. He answers in ', secondsLeft(pu.until), ' seconds.'))
     : hx.is === 'holder' ? pane('devil', 'You made the deal', h('p', {}, 'The Devil\u2019s task will appear here after a suspicion vote. Do it, or die. You can tell people or lie about it, but never show your screen.'))
     : hx.is === 'task' ? demand(hx.text)
-    : card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'Make a deal with the Devil?'), h('p', {}, 'Die, and you come back to life once. But the town must earn it: do his task, or die.'))), h('p', {}),
-      h('p', {}, h('b', {}, 'If nobody takes it, he gives it to his mafia, with no task at all.')),
-      btn('Take the deal', 'danger', () => send({ t: 'deal' })), h('p', { class: 'hint' }, 'The first person to accept gets it. The offer ends when the suspicion vote opens.'));
-  const wears = V.wears ? pane('devil', 'The Devil owes you', h('p', {}, 'The next time you die, you come back a round later. Only you and God know.'))
+    : card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'Make a deal with the Devil?'), h('p', {}, 'Die, and I bring you back once. All I ask is one small task. Refuse it, and you die.'))), h('p', {}),
+      h('p', {}, h('b', {}, 'If no villager takes it in time, my mafia get it for nothing.')),
+      btn('Take the deal', 'danger', () => send({ t: 'deal' })), h('p', { class: 'timer' }, secondsLeft(pu.until), ' seconds left'));
+  const wears = V.wears ? pane('devil', 'The Devil owes you', h('p', {}, 'The next time you die, you come back a round later. Only you and the Devil know.'))
     : V.rising ? pane('devil', 'You will return', h('p', {}, 'The Devil brings you back when the next round starts. Tell no one.'))
-    : V.exorcised ? pane('exorcism', 'Your deal is broken', h('p', {}, 'The Messiah\u2019s miracle ended it, so you won\u2019t come back.'))
     : V.byDeal ? pane('devil', 'You are back', h('p', {}, 'The Devil owes you nothing now. Next time, you stay dead.')) : null;
   if (!me.alive) return [top, wears,
     card('ghost', h('div', { class: 'window' }, glass('ghost'), h('div', {}, h('h1', {}, 'You\u2019re a ghost'), h('p', {}, 'Stay silent in the room. Whisper here instead.'))), h('p', {}),
@@ -544,7 +553,7 @@ function playerScreen(V, pu, send, redraw) {
   const b = V.ballot, role = ROLES[me.role], mi = V.miracle, bk = V.back, pw = V.pawn, dead = V.players.filter(p => !p.alive);
   return [top,
     b && card('vote', h('h1', {}, 'Who is mafia?'),
-      b.voted ? h('p', {}, 'Your vote is in. Only God and the Devil can see it.')
+      b.voted ? h('p', {}, 'Your vote is in. Only the Devil can see it.')
         : [people(others, pu.pick, id => { pu.pick = id; redraw(); }),
           btn('Lock in vote', 'primary', () => send({ t: 'vote', target: pu.pick, ballot: b.id }), { disabled: !pu.pick })]),
     mi && card('omen', h('h2', {}, 'Your miracle'),
@@ -560,11 +569,11 @@ function playerScreen(V, pu, send, redraw) {
       !bk.pawn ? h('p', {}, bk.freed ? 'You followed your orders. The mafia have no hold on you now.' : 'Nobody controls you, and you are on the same side as before.')
         : bk.order ? h('p', {}, 'The mafia have sent an order. Do it at the table this round, or you die again.')
           : h('p', {}, 'You still win with your own side. But when an order from the mafia appears here, follow it or die again. ' + plural(bk.left, 'order') + ' and you are free.')),
-    bk && bk.pawn && bk.order && card('', h('h2', {}, 'Your order'), h('blockquote', {}, bk.order), h('p', {}, 'God is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))),
+    bk && bk.pawn && bk.order && card('', h('h2', {}, 'Your order'), h('blockquote', {}, bk.order), h('p', {}, 'The Devil is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))),
     pw && card('', h('h2', {}, icon('pawn'), pw.name + ' is your pawn'),
       pw.order ? [h('p', {}, 'This round\u2019s order:'), h('blockquote', {}, pw.order)]
         : !pw.open ? h('p', {}, 'You can send an order once the suspicion vote opens. They won\u2019t know who sent it.')
-        : [h('p', {}, 'Order something God can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; redraw(); }),
+        : [h('p', {}, 'Order something the Devil can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; redraw(); }),
           pu.on && h('div', { class: 'chips' }, ['Accuse # of being mafia.', 'Defend # out loud.', 'Raise your hand to vote # out.'].map(t => t.replace('#', V.players.find(p => p.id === pu.on).name)).map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.ot = t; redraw(); } }, t))),
           h('label', { for: 'o' }, 'Order'),
           h('textarea', { id: 'o', maxlength: 120, rows: 2, value: pu.ot || '', oninput: e => { pu.ot = e.target.value; document.getElementById('os').disabled = !pu.ot.trim(); } }),

@@ -1,14 +1,14 @@
 # Messiah
 
-A phone companion for in-person Mafia. God runs the game from a tablet, players join by QR code or room code, and the debates and eliminations happen in the room.
+A phone companion for in-person Mafia. The Devil runs the game from a tablet, players join by QR code or room code, and the debates and eliminations happen in the room.
 
 **Play:** https://batunii.github.io/messiah/
 
 ## How it works
 
-- God assigns every role by hand: mafia, detective, doctor, sex worker, Messiah or villager.
+- The Devil assigns every role by hand: mafia, detective, doctor, sex worker, Messiah or villager.
 - Everyone secretly votes on who the mafia are. Correct votes raise your confidence score and wrong ones lower it. Mafia also gain from kills. You can see every score except your own.
-- Scores change only when God starts the next round.
+- Scores change only when the Devil starts the next round.
 - Players who die become ghosts. They can send anonymous whispers, true or false, and only some get through.
 
 ## The Messiah
@@ -20,34 +20,34 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 - **Blood moon:** the table votes out two people this round.
 - **Holy night:** next night, either nobody can die or nobody can be saved.
 - **Séance:** every ghost whisper sent this round gets through.
-- **Exorcism:** breaks the Devil's deal and kills whoever holds it, mafia or not. The Messiah doesn't know who that is.
 
-A pawn keeps their own side but gets orders from the mafia. God tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
+A pawn keeps their own side but gets orders from the mafia. The Devil tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 
 ## The detective
 
-The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. Their suspicion vote also counts twice, which only God and the detective know.
+The detective has a private case file: 3 names with up to 8 players, 4 with 9 to 11, and 5 with 12 or more. At least one is mafia. A new file opens when that stops being true or too few of them are left alive. Their suspicion vote also counts twice, which only the Devil and the detective know.
 
 ## The Devil
 
-The game is the Devil. He and his mafia play against the Messiah and the town. His warnings are sometimes true and sometimes lies, but whatever a miracle reveals is always true.
+Whoever holds the tablet plays the Devil. He runs the game, sees every secret, and wants his mafia to beat the Messiah and the town. He may lie about anything except what he reports to the game and what he tells the detective at night. His warnings are sometimes true and sometimes lies, but whatever a miracle reveals is always true.
 
-In round 2 he offers every phone one deal: come back to life once. The first to accept takes it.
+In round 2 he offers every phone one deal for 15 seconds: come back to life once.
 
-- **A townsperson** owes a task, which appears after a suspicion vote in round 2 or 3. God reports whether they did it. If not, they die.
-- **A mafia** owes nothing.
-- **The Messiah** is refused, and the offer stays open.
-- **Nobody:** when the suspicion vote opens, a random mafia gets it.
+- **The first townsperson to tap** gets it and owes a task, which appears after a suspicion vote in round 2 or 3. The Devil reports whether they did it. If not, they die.
+- **If no townsperson taps in time,** the first mafia who tapped gets it, or a random one if none did. They owe no task.
+- **The Messiah** can tap, but is privately told it isn't for them.
+
+A mafia who taps sees the same screen as a townsperson. Taps stay hidden until the time is up. Otherwise the timing would give away which side has the deal, and so the side of anyone who comes back.
 
 Phones only ever say that the deal is taken. The Devil also sends one empty threat that looks exactly like a real task. Tasks and threats are in `TASKS` and `BLUFFS` in `src/engine.js`.
 
 ## Trying it alone
 
-**Practise alone** on the home screen starts a game with eight bots on one device, with no internet needed. You are God, and you can open any bot's phone and play it by hand. In a real room, **Add a bot player** fills empty seats, so two or three phones are enough to test connections.
+**Practise alone** on the home screen starts a game with eight bots on one device, with no internet needed. You are the Devil, and you can open any bot's phone and play it by hand. In a real room, **Add a bot player** fills empty seats, so two or three phones are enough to test connections.
 
 ## Data
 
-There is no database. The game lives in God's browser tab: it survives a refresh and is erased when the tab closes. PeerJS's free service introduces the phones to the tablet, so everyone needs internet.
+There is no database. The game lives in the Devil's browser tab: it survives a refresh and is erased when the tab closes. PeerJS's free service introduces the phones to the tablet, so everyone needs internet.
 
 ## Changing it
 
