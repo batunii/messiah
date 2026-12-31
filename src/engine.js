@@ -29,6 +29,10 @@ const alive = g => g.players.filter(p => p.alive);
 const byId = (g, id) => g.players.find(p => p.id === id);
 const mafiaLeft = g => alive(g).filter(p => p.role === 'mafia').length;
 
+// Everything that happens, for God's eyes. Players only receive it once the game is over.
+const nameOf = (g, id) => byId(g, id).name;
+function note(g, kind, text, more) { (g.log = g.log || []).push({ r: g.round, kind, text, more: more || null }); }
+
 function winner(g) {
   const m = mafiaLeft(g);
   if (m === 0) return 'town';
@@ -50,7 +54,7 @@ function possible(g, kind) {
 function chooseMiracle(g, id, kind, target) {
   const p = byId(g, id);
   if (!p || !p.alive || p.role !== 'messiah' || !g.open || !g.offer || g.choice) return false;
-  if (kind === 'pass') { g.choice = { kind }; endIfDone(g); return true; }
+  if (kind === 'pass') { g.choice = { kind }; note(g, 'messiah', p.name + ' let the miracle pass.'); endIfDone(g); return true; }
   if (!g.offer.includes(kind)) return false;
   if (kind === 'resurrection') { const t = byId(g, target); if (!t || t.alive) return false; }
   g.choice = { kind, by: id, target: kind === 'resurrection' ? target : null };
@@ -83,6 +87,9 @@ function performMiracle(g, rnd) {
     a.text = p.name + ' has returned from the dead.';
     if (p.role !== 'mafia' && rnd() < PAWN.chance) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
   }
+  const secret = c.kind === 'holy' ? (g.holy === 'safe' ? 'The coin says nobody can die.' : 'The coin says nobody can be saved.')
+    : c.kind === 'resurrection' ? nameOf(g, c.target) + (g.pawn ? ' came back as the mafia\u2019s pawn.' : byId(g, c.target).role === 'mafia' ? ' is still mafia.' : ' came back free.') : null;
+  note(g, c.kind, nameOf(g, c.by) + ' performed ' + MIRACLES[c.kind].name + '. ' + a.text, secret);
 }
 
 // ---------- The pawn: mafia give the order, God reports it, the game decides ----------
@@ -91,7 +98,9 @@ function giveOrder(g, id, text) {
   const p = byId(g, id), w = livePawn(g);
   text = String(text || '').trim().slice(0, 120);
   if (!w || w.order || !text || !p || !p.alive || p.role !== 'mafia' || !asked(g)) return false;
-  w.order = text; w.followed = null; return true;
+  w.order = text; w.followed = null;
+  note(g, 'pawn', p.name + ' ordered ' + nameOf(g, w.id) + ': \u201c' + text + '\u201d');
+  return true;
 }
 const orderPending = g => { const w = livePawn(g); return !!(w && w.order && w.followed === null); };
 function settlePawn(g) {
@@ -99,9 +108,10 @@ function settlePawn(g) {
   if (!w) { g.pawn = null; return null; }
   if (!w.order) return null;
   const p = byId(g, w.id);
-  if (w.followed === false) { p.alive = false; p.diedRound = g.round; p.how = 'refused an order'; g.pawn = null; return p; }
+  if (w.followed === false) { p.alive = false; p.diedRound = g.round; p.how = 'refused an order'; g.pawn = null; note(g, 'ghost', p.name + ' refused the order and died again.'); return p; }
   w.obeyed++; w.order = null; w.followed = null;
   if (w.obeyed >= PAWN.ordersToFree) { g.pawn = null; p.freed = true; }
+  note(g, 'pawn', p.name + ' followed the order' + (g.pawn ? '. One more and they are free.' : ' and is now free.'));
   return null;
 }
 
@@ -112,7 +122,13 @@ function openBallot(g, rnd = Math.random) {
   g.open = { id: (g.ballotSeq = (g.ballotSeq || 0) + 1), votes: {} };
 }
 function closeBallot(g) {
-  if (g.open && Object.keys(g.open.votes).length) g.ballots.push(g.open);
+  if (g.open && Object.keys(g.open.votes).length) {
+    g.ballots.push(g.open);
+    const v = g.open.votes, n = {};
+    Object.values(v).forEach(t => { n[t] = (n[t] || 0) + 1; });
+    note(g, 'vote', 'Suspicion vote: ' + Object.entries(n).sort((a, b) => b[1] - a[1]).map(([t, c]) => nameOf(g, t) + ' ' + c).join(', ') + '.',
+      Object.entries(v).map(([a, t]) => nameOf(g, a) + ' named ' + nameOf(g, t)).join(', ') + '.');
+  }
   g.open = null;
 }
 function castVote(g, voter, target, ballotId) {
@@ -128,9 +144,10 @@ function kill(g, id, how) {
   if (!p || !p.alive) return;
   closeBallot(g);
   p.alive = false; p.diedRound = g.round; p.how = how;
+  if (how === 'voted out') note(g, 'ghost', p.name + ' was voted out.', 'They were ' + (p.role === 'mafia' ? 'mafia.' : 'innocent: ' + ROLES[p.role].name.toLowerCase() + '.'));
 }
 
-// n = { killer, target, doctor, worker } (player ids; doctor and worker may be null)
+// n = { killer, target, doctor, worker, detective } (player ids; all but the killer may be null)
 function resolveNight(g, n) {
   let result = 'killed';
   const holy = g.holy; g.holy = null;
@@ -141,6 +158,10 @@ function resolveNight(g, n) {
   else if (n.worker && byId(g, n.worker).role === 'mafia') result = 'blocked';
   else if (n.doctor && n.doctor === n.target) result = 'saved';
   g.night = { ...n, result, exposed: holy === 'exposed' };
+  const T = n.target && nameOf(g, n.target);
+  note(g, 'mafia', { none: 'The mafia attacked nobody.', holy: 'Holy night protected ' + T + '.', killed: 'The mafia killed ' + T + '.', blocked: 'The sex worker stopped the kill on ' + T + '.', saved: 'The doctor saved ' + T + '.' }[result],
+    [n.target && nameOf(g, n.killer) + ' led the kill.', n.doctor && 'The doctor protected ' + nameOf(g, n.doctor) + '.', n.worker && 'The sex worker visited ' + nameOf(g, n.worker) + '.',
+      n.detective && 'The detective checked ' + nameOf(g, n.detective) + ': ' + (byId(g, n.detective).role === 'mafia' ? 'mafia.' : 'not mafia.'), holy === 'exposed' && 'Holy night meant nobody could be saved.'].filter(Boolean).join(' '));
   if (result === 'killed') kill(g, n.target, 'killed at night');
   return result;
 }
@@ -168,17 +189,21 @@ function scoreRound(g, rnd = Math.random) {
       const miss = others.length ? others.filter(v => wrong(b.votes[v])).length / others.length : 0;
       return RULES.right * (1 + miss);
     });
-    let d = pts.length ? pts.reduce((a, b) => a + b, 0) / pts.length : 0;
+    let d = pts.length ? pts.reduce((a, b) => a + b, 0) / pts.length : 0, why = [['Votes', d]];
     if (g.night && g.night.killer === p.id && g.night.result !== 'none')
-      d = g.night.result === 'killed' ? RULES.killMin + rnd() * (RULES.killMax - RULES.killMin) : RULES.killFailed;
-    if (heatOn(g, p.id)) d -= RULES.heatPenalty;
-    change[p.id] = d + (rnd() * 2 - 1) * RULES.noise;
+      d = g.night.result === 'killed' ? RULES.killMin + rnd() * (RULES.killMax - RULES.killMin) : RULES.killFailed, why = [[g.night.result === 'killed' ? 'Led the kill' : 'Kill failed', d]];
+    if (heatOn(g, p.id)) { d -= RULES.heatPenalty; why.push(['Under suspicion', -RULES.heatPenalty]); }
+    const luck = (rnd() * 2 - 1) * RULES.noise; why.push(['Luck', luck]);
+    change[p.id] = d + luck;
+    p.why = why.map(([k, x]) => [k, Math.round(x)]);
   });
   alive(g).forEach(p => {
     const before = p.score;
     p.score = Math.max(0, Math.min(100, Math.round(p.score + change[p.id])));
-    p.trend = Math.sign(p.score - before);
+    p.trend = Math.sign(p.score - before); p.delta = p.score - before;
   });
+  const sign = x => (x > 0 ? '+' : x < 0 ? '\u2212' : '') + Math.abs(x);
+  note(g, 'score', 'Scores changed.', alive(g).map(p => p.name + ' ' + sign(p.delta)).join(', ') + '.');
 }
 
 function shuffle(a, rnd = Math.random) {
@@ -197,13 +222,15 @@ function nextRound(g, rnd = Math.random) {
       Object.keys(b.votes).some(v => b.votes[v] === p.id && byId(g, v).role === 'mafia'));
     if (betrayed) p.inbox.push(WARN.betrayed);
     else if (heatOn(g, p.id)) p.inbox.push(WARN.heat);
+    p.inbox.forEach(t => note(g, 'warn', 'The game warned ' + p.name + ': \u201c' + t + '\u201d'));
   });
   // Ghost whispers: a limited number get through
   const sent = g.players.filter(p => !p.alive && p.whisper && byId(g, p.whisper.to) && byId(g, p.whisper.to).alive);
   const seance = g.active && g.active.kind === 'seance';
   shuffle(sent, rnd).slice(0, seance ? sent.length : g.players.length >= 9 ? 2 : 1).forEach(p => {
-    byId(g, p.whisper.to).inbox.push(p.whisper.text);
+    byId(g, p.whisper.to).inbox.push(p.whisper.text); p.whisper.heard = true;
   });
+  g.players.filter(p => !p.alive && p.whisper).forEach(p => note(g, 'seance', p.name + ' whispered to ' + nameOf(g, p.whisper.to) + ': \u201c' + p.whisper.text + '\u201d', p.whisper.heard ? 'It got through.' : 'It was lost.'));
   g.players.forEach(p => {
     p.inbox = shuffle(p.inbox, rnd);
     if (!p.alive && p.bet) { p.bets = (p.bets || 0) + 1; if (byId(g, p.bet).role === 'mafia') p.betHits = (p.betHits || 0) + 1; }
@@ -241,11 +268,11 @@ function viewFor(g, id) {
     if (me.alive && me.returned) v.back = w && w.id === id ? { pawn: true, order: w.order, left: PAWN.ordersToFree - w.obeyed } : { pawn: false, freed: !!me.freed };
     if (w && me.alive && me.role === 'mafia') v.pawn = { id: w.id, name: byId(g, w.id).name, order: w.order, open: asked(g) };
   }
-  if (over) v.bestGhost = bestGhost(g);
+  if (over) { v.bestGhost = bestGhost(g); v.log = g.log || []; }
   return v;
 }
 function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };

@@ -46,13 +46,19 @@ let flashTimer;
 function showFlash(f) {
   const [big, small] = flashText(f), el = document.getElementById('flash');
   clearTimeout(flashTimer);
-  el.className = 'show ' + (f.kind === 'town' ? 'town' : '');
-  el.replaceChildren(h('div', { class: 'stamp' }, big), h('p', {}, small), h('span', {}, 'Tap to continue'));
+  el.className = 'show ' + (f.kind === 'town' ? 'town' : f.big && f.kind === 'remains' ? 'omen' : '');
+  el.replaceChildren(glass(f.kind === 'town' ? 'dawn' : f.kind === 'mafia' ? 'mafia' : f.art || 'mafia'), h('div', { class: 'stamp' }, big), h('p', {}, small), h('span', {}, 'Tap to continue'));
   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   flashTimer = setTimeout(hideFlash, 6000);
 }
-function hideFlash() { document.getElementById('flash').className = ''; }
+function hideFlash() { clearTimeout(flashTimer); document.getElementById('flash').className = ''; }
 document.getElementById('flash').addEventListener('click', hideFlash);
+
+// God's screen shows every secret, so it can be covered when the tablet is on the table.
+function coverScreen() {
+  const el = document.getElementById('flash'); clearTimeout(flashTimer);
+  el.className = 'show cover'; el.replaceChildren(glass('messiah'), h('div', { class: 'stamp' }, 'Messiah'), h('span', {}, 'God, tap to uncover'));
+}
 
 // ---------- Home ----------
 function home(msg) {
@@ -65,19 +71,24 @@ function home(msg) {
   };
   const home2 = m => { document.getElementById('err').textContent = m; };
   paint(
+    h('div', { class: 'hero' }, glass('messiah'), h('h1', {}, 'Messiah'), h('p', {}, 'Mafia, played face to face, with your phones keeping the secrets.')),
     h('section', { class: 'card' },
-      h('h1', {}, 'Take a seat'),
+      h('h2', {}, 'Take a seat'),
       h('label', { for: 'code' }, 'Room code'),
       h('input', { id: 'code', class: 'code-in', maxlength: 5, autocapitalize: 'characters', autocomplete: 'off', value: code }),
       h('label', { for: 'name' }, 'Your name'),
       h('input', { id: 'name', maxlength: 20, autocomplete: 'off', onkeydown: e => { if (e.key === 'Enter') join(); } }),
       h('p', { id: 'err', class: 'err', role: 'alert' }, msg || ''),
       btn('Join game', 'primary', join)),
-    !code && h('section', { class: 'card quiet' },
+    !code && h('section', { class: 'card' },
       h('h2', {}, 'Running the game?'),
       h('p', {}, 'God opens the room on a tablet and keeps this page open until the game ends.'),
       saved && btn('Return to room ' + saved.code, 'primary', () => startHost(saved)),
-      btn('Open a new room', '', () => startHost(null))));
+      btn('Open a new room', '', () => startHost(null))),
+    !code && h('section', { class: 'card' },
+      h('h2', {}, 'Practise alone'),
+      h('p', {}, 'Be God with eight bots, and look inside any of their phones. No other devices or internet needed.'),
+      btn('Start a practice game', '', startPractice)));
 }
 
 // ---------- God ----------
@@ -88,14 +99,30 @@ const saveHost = () => store.set('host', G);
 function startHost(saved) {
   G = saved || freshGame(newCode());
   if (!G.outs) G.outs = [];
-  ui = { net: 'Opening the room\u2026' }; undo = null;
-  keepAwake(); drawHost(); openHostPeer(0);
+  ui = { net: G.practice ? '' : 'Opening the room\u2026' }; undo = null;
+  keepAwake(); drawHost(); if (!G.practice) openHostPeer(0);
   clearInterval(askTimer);
   askTimer = setInterval(() => {
     if (!G || G.phase !== 'play' || !G.askEvery || G.open || ui.mode) return;
     if (Date.now() - (G.lastAsk || 0) >= G.askEvery * 60000) ask();
   }, 5000);
 }
+function startPractice() {
+  const g = freshGame('PLAY');
+  g.practice = true;
+  shuffle(['mafia', 'mafia', 'messiah', 'doctor', 'detective', 'worker', 'villager', 'villager']).forEach(r => addBot(g, r));
+  startHost(g); saveHost();
+}
+// Bots act one at a time, like people reaching for their phones
+setInterval(() => {
+  if (!G || G.phase !== 'play') return;
+  for (const p of shuffle(G.players.filter(p => p.bot && p.id !== ui.mine))) {
+    const m = botMove(G, p);
+    if (!m || (m.t === 'order' && alive(G).some(q => q.role === 'mafia' && (!q.bot || q.id === ui.mine)))) continue;
+    return act(p, m);
+  }
+}, window.MESSIAH_BOT_MS || 700);
+const online = p => p.bot || conns.has(p.id);
 function openHostPeer(tries) {
   const code = G.code;
   const p = hostPeer = new Peer(PEER_PREFIX + code, peerOptions);
@@ -141,6 +168,9 @@ function onPlayerMessage(c, m) {
   const p = c.pid && byId(G, c.pid);
   if (!p) return;
   if (m.t === 'leave' && G.phase === 'lobby') { G.players = G.players.filter(x => x !== p); conns.delete(p.id); return sync(); }
+  act(p, m);
+}
+function act(p, m) {
   if (G.phase !== 'play') return;
   if (m.t === 'vote') castVote(G, p.id, m.target, m.ballot);
   if (m.t === 'miracle') chooseMiracle(G, p.id, m.kind, m.target);
@@ -158,16 +188,16 @@ function sync() {
   conns.forEach((c, id) => { if (c.open && byId(G, id)) c.send({ t: 'view', view: viewFor(G, id), flash: G.flash || null }); });
   drawHost();
 }
-function flashAll(line, big) {
+function flashAll(line, big, art) {
   const w = winner(G);
-  if (w) { G.winner = w; G.phase = 'over'; G.open = null; }
-  G.flash = { n: ++G.flashes, room: G.code, kind: w || 'remains', line, big };
+  if (w) { G.winner = w; G.phase = 'over'; G.open = null; note(G, w === 'town' ? 'dawn' : 'mafia', w === 'town' ? 'The town won.' : 'The mafia won.'); }
+  G.flash = { n: ++G.flashes, room: G.code, kind: w || 'remains', line, big, art };
   showFlash(G.flash);
 }
 function land() {   // a miracle just happened
   if (!G.landed) return;
   G.landed = false;
-  flashAll(G.active.text + ' Mafia still remains.', MIRACLES[G.active.kind].name);
+  flashAll(G.active.text + ' Mafia still remains.', MIRACLES[G.active.kind].name, G.active.kind);
 }
 const remember = () => { undo = JSON.stringify(G); };
 function undoLast() {
@@ -193,102 +223,183 @@ function drawHost() {
   const net = ui.net && h('p', { class: 'notice' }, ui.net);
   if (G.phase === 'lobby') return paint(net, drawLobby());
   if (G.phase === 'over') return paint(net, drawOverHost());
-  paint(net, h('div', { class: 'desk' }, drawTable(), drawControls()));
+  const bots = G.players.some(p => p.bot), wide = innerWidth >= 1100, phones = ui.phone && byId(G, ui.phone);
+  const god = [h('div', { class: 'col first' }, drawControls()), h('div', { class: 'col second' }, drawTable(), drawSecrets(), drawStory(G.log))];
+  const head = h('div', { class: 'head full' }, h('h1', {}, 'Round ' + G.round), h('small', {}, alive(G).length + ' alive, ' + plural(alive(G).filter(p => p.role === 'mafia').length, 'mafia').replace('mafias', 'mafia')),
+    btn('Cover screen', 'mini', coverScreen));
+  const tabs = bots && !wide && h('div', { class: 'tabs full' }, [[null, 'God\u2019s tablet'], [ui.phone || G.players[0].id, 'Players\u2019 phones']].map(([v, l]) =>
+    h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!!v === !!phones), onclick: () => { ui.phone = v; if (!v) ui.mine = null; drawHost(); scrollTo(0, 0); } }, l)));
+  if (phones && !wide) return paint(net, tabs, h('div', { class: 'full col' }, !bots && btn('Back to God\u2019s tablet', '', () => { ui.phone = null; drawHost(); }), drawPhone(phones)));
+  if (bots && wide && !phones) ui.phone = G.players[0].id;
+  paint(net, tabs, head, h('div', { class: 'desk full' + (wide && ui.phone ? ' withphone' : '') }, god, wide && ui.phone && h('div', { class: 'col phonecol' }, drawPhone(byId(G, ui.phone)))));
 }
+addEventListener('resize', () => { if (G && G.phase === 'play' && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) drawHost(); });
+
+// Any player's phone, exactly as they see it. Bots can be played by hand; real players can only be looked at.
+const seats = {};
+function drawPhone(p) {
+  const v = viewFor(G, p.id), key = G.round + G.phase + (v.ballot ? v.ballot.id : '');
+  const s = seats[p.id] = seats[p.id] || {};
+  if (s.key !== key) { const role = s.role; for (const k in s) delete s[k]; s.key = key; s.role = role; }
+  const mine = p.bot && ui.mine === p.id;
+  return h('section', { class: 'card' }, h('h2', {}, p.name + '\u2019s phone'),
+    h('div', { class: 'chips' }, G.players.map(q => h('button', { type: 'button', class: 'chip', 'aria-label': 'Show ' + q.name + '\u2019s phone', 'aria-pressed': String(q === p), onclick: () => { ui.phone = q.id; if (ui.mine) ui.mine = q.bot ? q.id : null; drawHost(); } }, q.name))),
+    p.bot ? btn(mine ? 'Let the bot play again' : 'Play this phone myself', mine ? 'primary' : '', () => { ui.mine = mine ? null : p.id; drawHost(); }) : h('p', { class: 'hint' }, 'You can look, but only ' + p.name + ' can tap.'),
+    h('div', { class: 'device', inert: !mine }, playerScreen(v, s, m => act(p, m), drawHost)));
+}
+
+function roomFlash(line, art) { flashAll(line, null, art); sync(); }
+function recordNight(n) {
+  remember(); const r = resolveNight(G, { doctor: null, worker: null, detective: null, ...n }); ui.mode = null;
+  roomFlash(r === 'killed' ? byId(G, n.target).name + ' was killed in the night.' : 'Nobody died last night.', r === 'killed' ? 'mafia' : 'holy');
+}
+function voteOut(id) {
+  remember(); G.outs.push(id); kill(G, id, 'voted out'); ui.mode = null; roomFlash(byId(G, id).name + ' was voted out.', 'ghost');
+}
+function goNext() {
+  remember(); const r = nextRound(G); G.lastAsk = Date.now();
+  roomFlash([r.fallen && r.fallen.name + ' has died again.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.fallen ? 'ghost' : 'mafia');
+}
+// The step God should do now
+function stepNow() {
+  if (!G.night) return 'night';
+  if (G.open || !G.ballots.length) return 'vote';
+  if (orderPending(G)) return G.outs.length < outsAllowed(G) ? 'out' : 'pawn';
+  return G.outs.length < outsAllowed(G) ? 'out' : 'next';
+}
+function playStep() {
+  const s = stepNow();
+  if (s === 'night') recordNight(botNight(G));
+  else if (s === 'vote') { if (!G.open) ask(); }
+  else if (s === 'out') voteOut(botHands(G));
+  else if (s === 'pawn') { G.pawn.followed = Math.random() < .7; saveHost(); drawHost(); }
+  else goNext();
+}
+
 function drawLobby() {
   const n = G.players.length, maf = G.players.filter(p => p.role === 'mafia').length, un = G.players.filter(p => !p.role).length;
   const why = n < 4 ? 'You need at least 4 players.' : un ? plural(un, 'player') + ' still need' + (un === 1 ? 's' : '') + ' a role.' :
     !maf ? 'Someone has to be mafia.' : maf * 2 >= n ? 'Too many mafia. They must be fewer than half the table.' : '';
-  return h('div', { class: 'desk' },
-    h('section', { class: 'card room' }, h('h2', {}, 'Room code'), h('div', { class: 'code' }, G.code), qrBox(),
+  return h('div', { class: 'desk full' },
+    G.practice ? h('section', { class: 'card room' }, glass('messiah', 'lobbyglass'), h('h2', {}, 'Practice game'), h('p', {}, 'Bots play every seat. You are God. Change any role, or start as it is.'), btn('Leave practice', 'text', endRoom))
+    : h('section', { class: 'card room' }, h('h2', {}, 'Room code'), h('div', { class: 'code' }, G.code), qrBox(),
       h('p', {}, 'Scan this, or open the same site and type the code.'),
       btn(ui.copied ? 'Link copied' : 'Copy join link', '', () => navigator.clipboard && navigator.clipboard.writeText(joinUrl()).then(() => { ui.copied = 1; drawHost(); })),
       btn('Close the room', 'text', endRoom)),
-    h('section', { class: 'card wide' },
+    h('section', { class: 'card' },
       h('h2', {}, 'Assign roles ', h('small', {}, plural(n, 'player'))),
       !n && h('p', {}, 'Players appear here as they join.'),
       G.players.map(p => h('div', { class: 'assign' },
-        h('div', { class: 'who' }, h('b', {}, p.name), !conns.has(p.id) && h('small', {}, 'offline'),
+        h('div', { class: 'who' }, icon(p.role || 'pawn'), h('b', {}, p.name), p.bot ? h('small', {}, 'bot') : !online(p) && h('small', {}, 'offline'),
           h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'God removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
         h('div', { class: 'chips' }, Object.entries(ROLES).map(([k, r]) => h('button', { type: 'button', class: 'chip ' + k, 'aria-pressed': String(p.role === k), onclick: () => { if (k === 'messiah') G.players.forEach(q => { if (q.role === k) q.role = null; }); p.role = k; saveHost(); drawHost(); } }, r.name))))),
-      h('p', { class: 'hint' }, why),
-      btn('Send roles to phones', 'primary', () => { G.phase = 'play'; G.round = 1; newRound(G); G.lastAsk = Date.now(); sync(); }, { disabled: !!why })));
+      n < BOT_NAMES.length && btn('Add a bot player', '', () => { addBot(G); sync(); }),
+      why && h('p', { class: 'hint' }, why),
+      btn('Send roles to phones', 'primary', () => { G.phase = 'play'; G.round = 1; newRound(G); G.lastAsk = Date.now(); sync(); scrollTo(0, 0); }, { disabled: !!why })));
 }
+const signed = x => (x > 0 ? '+' : x < 0 ? '\u2212' : '\u00b1') + Math.abs(x);
 function drawTable() {
-  return h('section', { class: 'card wide' },
-    h('h2', {}, 'Round ' + G.round, ' ', h('small', {}, alive(G).length + ' alive'),
-      btn(ui.hide ? 'Show roles' : 'Hide roles', 'mini', () => { ui.hide = !ui.hide; drawHost(); })),
-    h('ul', { class: 'table' }, G.players.map(p => h('li', { class: p.alive ? '' : 'dead' },
-      h('span', { class: 'nm' }, p.name, !conns.has(p.id) && h('small', {}, ' offline')),
-      !ui.hide && h('span', { class: 'role ' + p.role }, ROLES[p.role].name, livePawn(G) && G.pawn.id === p.id && ' (pawn)'),
-      p.alive ? h('span', { class: 'num' }, p.score) : h('span', { class: 'num' }, 'ghost')))),
-    h('p', { class: 'hint' }, 'Scores update when you start the next round.'));
+  const live = G.open || G.ballots[G.ballots.length - 1], w = livePawn(G);
+  return h('section', { class: 'card' }, h('h2', {}, 'The table'),
+    h('ul', { class: 'seats' }, G.players.map(p => {
+      const vote = live && live.votes[p.id], against = live ? Object.values(live.votes).filter(t => t === p.id).length : 0, open = ui.seat === p.id;
+      const now = p.alive ? [vote ? ['Named ', h('em', {}, byId(G, vote).name)] : G.open ? 'Still deciding' : null, against ? plural(against, 'vote') + ' against' : null]
+        : [p.how[0].toUpperCase() + p.how.slice(1) + ', round ' + p.diedRound, p.bet ? ['Bet on ', h('em', {}, byId(G, p.bet).name)] : null];
+      return h('li', { class: p.alive ? '' : 'dead' },
+        h('button', { type: 'button', class: 'seat', 'aria-label': 'Details for ' + p.name, 'aria-expanded': String(open), onclick: () => { ui.seat = open ? null : p.id; drawHost(); } },
+          icon(p.alive ? p.role : 'ghost'),
+          h('span', { class: 'nm' }, h('b', {}, p.name), h('span', { class: 'role ' + p.role }, ROLES[p.role].name + (w && w.id === p.id ? ', pawn' : '')), !online(p) && h('small', {}, ' offline')),
+          p.alive ? h('span', { class: 'num' }, p.score, p.delta != null && h('small', {}, signed(p.delta))) : h('span', {}, 'ghost'),
+          now.some(Boolean) && h('span', { class: 'now' }, now.filter(Boolean).flatMap((x, i) => i ? ['. ', x] : [x]), '.')),
+        open && h('div', { class: 'more' },
+          p.why && p.alive && h('p', {}, 'Last change: ' + p.why.map(([k, x]) => k + ' ' + signed(x)).join(', ') + '.'),
+          p.whisper && h('p', {}, 'Whispering to ' + byId(G, p.whisper.to).name + ': \u201c' + p.whisper.text + '\u201d'),
+          p.inbox.length > 0 && p.alive && h('p', {}, 'Messages on their phone: ' + p.inbox.map(t => '\u201c' + t + '\u201d').join(' ')),
+          !(p.why && p.alive) && !p.whisper && !(p.inbox.length && p.alive) && h('p', {}, 'Nothing else yet.'),
+          btn('See ' + p.name + '\u2019s phone', 'mini', () => { ui.phone = p.id; drawHost(); if (innerWidth < 1100) scrollTo(0, 0); })));
+    })),
+    h('p', { class: 'hint' }, 'Tap a player for more. Scores move when you start the next round.'));
+}
+function drawSecrets() {
+  const m = G.players.find(p => p.role === 'messiah'), w = livePawn(G), c = G.choice, row = (k, ...t) => h('div', {}, icon(k), h('p', {}, ...t));
+  if (!m) return null;
+  const left = Object.keys(MIRACLES).filter(k => !(G.used || []).includes(k)).map(k => MIRACLES[k].name);
+  return h('section', { class: 'card' }, h('h2', {}, 'Only you know'), h('div', { class: 'facts' },
+    row('messiah', !m.alive ? m.name + ' is dead, so the miracles have stopped.' : c ? (c.kind === 'pass' ? m.name + ' let this round pass.' : m.name + (c.done ? ' performed ' : ' has chosen ') + MIRACLES[c.kind].name + '.')
+      : G.offer ? m.name + ' is choosing between ' + G.offer.map(k => MIRACLES[k].name).join(' and ') + '.' : m.name + ' chooses a miracle during the suspicion vote.'),
+    m.alive && row('holy', left.length ? 'Still unused: ' + left.join(', ') + '.' : 'Every miracle has been used.'),
+    G.holy && row('holy', G.holy === 'safe' ? 'Holy night: next night, nobody can die.' : 'Holy night: next night, nobody can be saved.'),
+    w && row('pawn', byId(G, w.id).name + ' is the mafia\u2019s pawn and has followed ' + plural(w.obeyed, 'order') + ' of ' + PAWN.ordersToFree + '.')));
+}
+function drawStory(log, title) {
+  const rounds = [...new Set((log || []).map(e => e.r))].reverse();
+  return h('section', { class: 'card story' }, h('h2', {}, title || 'Everything so far'),
+    !rounds.length && h('p', {}, 'Every kill, vote, miracle, order and whisper will be written here.'),
+    rounds.map(r => [h('h3', {}, 'Round ' + r), h('ul', {}, log.filter(e => e.r === r).map(e => h('li', {}, icon(e.kind), h('p', {}, e.text, e.more && h('small', {}, e.more)))))]));
 }
 function drawControls() {
-  const A = alive(G), roleAlive = r => A.some(p => p.role === r), card = (...k) => h('section', { class: 'card' }, ...k);
+  const A = alive(G), roleAlive = r => A.some(p => p.role === r), card = (...k) => h('section', { class: 'card' }, ...k), bots = G.players.some(p => p.bot);
   if (ui.mode === 'night') {
     const maf = A.filter(p => p.role === 'mafia'), n = ui.n;
     if (n.killer === undefined && maf.length === 1) n.killer = maf[0].id;
-    const ready = n.killer && n.target !== undefined && n.target !== '' && (!roleAlive('doctor') || n.doctor !== undefined) && (!roleAlive('worker') || n.worker !== undefined);
+    const ready = n.killer && n.target !== undefined && [['doctor'], ['worker'], ['detective']].every(([r]) => !roleAlive(r) || n[r] !== undefined);
     return card(h('h2', {}, 'What happened tonight'),
+      G.holy && h('blockquote', {}, G.holy === 'safe' ? 'Holy night: nobody can die tonight.' : 'Holy night: nobody can be saved tonight.'),
       pickRow('Which mafia led the kill?', 'killer', maf),
       pickRow('Who did they attack?', 'target', A.filter(p => p.role !== 'mafia'), 'Nobody'),
       roleAlive('doctor') && pickRow('Who did the doctor protect?', 'doctor', A, 'Nobody'),
       roleAlive('worker') && pickRow('Who did the sex worker visit?', 'worker', A.filter(p => p.role !== 'worker'), 'Nobody'),
-      btn('Record the night', 'primary', () => {
-        remember(); const r = resolveNight(G, { doctor: null, worker: null, ...n }); ui.mode = null;
-        flashAll(r === 'killed' ? byId(G, n.target).name + ' was killed in the night.' : 'Nobody died last night.'); sync();
-      }, { disabled: !ready }),
+      roleAlive('detective') && pickRow('Who did the detective check?', 'detective', A.filter(p => p.role !== 'detective'), 'Nobody'),
+      n.detective && h('p', {}, 'Tell the detective: ', h('b', {}, byId(G, n.detective).role === 'mafia' ? 'yes, mafia.' : 'no, not mafia.')),
+      bots && btn('Fill in at random', '', () => { ui.n = botNight(G); drawHost(); }),
+      btn('Record the night', 'primary', () => recordNight(n), { disabled: !ready }),
       btn('Cancel', 'text', () => { ui.mode = null; drawHost(); }));
   }
   if (ui.mode === 'out') return card(h('h2', {}, 'Who did the table vote out?'),
-    h('div', { class: 'chips' }, A.map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(ui.out === p.id), onclick: () => { ui.out = p.id; drawHost(); } }, p.name))),
-    btn(ui.out ? 'Eliminate ' + byId(G, ui.out).name : 'Choose a player', 'primary', () => {
-      remember(); G.outs.push(ui.out); kill(G, ui.out, 'voted out'); ui.mode = null; flashAll(byId(G, ui.out).name + ' was voted out.'); sync();
-    }, { disabled: !ui.out }),
+    h('div', { class: 'chips big' }, A.map(p => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(ui.out === p.id), onclick: () => { ui.out = p.id; drawHost(); } }, p.name))),
+    btn(ui.out ? 'Eliminate ' + byId(G, ui.out).name : 'Choose a player', 'danger', () => voteOut(ui.out), { disabled: !ui.out }),
     btn('Cancel', 'text', () => { ui.mode = null; drawHost(); }));
-  const results = { killed: 'The mafia killed ', saved: 'The doctor saved ', blocked: 'The sex worker stopped the kill on ', none: 'The mafia attacked nobody', holy: 'Holy night protected ' };
-  const voted = G.open && Object.keys(G.open.votes).length, asked = G.ballots.length, w = livePawn(G), left = outsAllowed(G) - G.outs.length;
+  const voted = G.open && Object.keys(G.open.votes).length, asked = G.ballots.length, w = livePawn(G), left = outsAllowed(G) - G.outs.length, now = stepNow();
+  const last = k => { const l = (G.log || []).filter(e => e.r === G.round && e.kind === k); return l.length ? l[l.length - 1] : null; }, hot = k => now === k ? 'primary' : '';
+  const step = (k, done, title, ...kids) => h('div', { class: 'step' + (done ? ' done' : '') }, h('h3', {}, title + (done ? ', done' : '')), ...kids);
   return card(h('h2', {}, 'Tell the game what happened'),
-    G.active && h('blockquote', {}, h('b', {}, MIRACLES[G.active.kind].name + '. '), G.active.text),
-    h('div', { class: 'step' }, h('h3', {}, 'Night'),
-      G.night ? h('p', {}, results[G.night.result] + (G.night.result === 'none' ? '' : byId(G, G.night.target).name) + '.', G.night.exposed && ' Holy night meant nobody could be saved.', h('small', {}, ' Only you can see this.'))
-        : btn('Record the night', '', () => { ui.mode = 'night'; ui.n = {}; drawHost(); })),
-    h('div', { class: 'step' }, h('h3', {}, 'Suspicion vote'),
-      G.open ? [h('p', {}, voted + ' of ' + A.length + ' have voted.' + (voted === A.length ? ' The Messiah is deciding.' : '')), btn('Close the vote', '', () => { endBallot(G); sync(); })]
-        : [asked > 0 && h('p', {}, 'Asked ' + plural(asked, 'time') + ' this round.'), btn(asked ? 'Ask everyone again' : 'Ask everyone who the mafia is', '', ask)],
+    G.active && h('div', { class: 'window' }, glass(G.active.kind), h('div', {}, h('h2', {}, MIRACLES[G.active.kind].name), h('p', {}, G.active.text))), G.active && h('p', {}),
+    step('night', !!G.night, 'Night',
+      G.night ? h('p', {}, last('mafia').text, ' ', h('small', {}, last('mafia').more)) : btn('Record the night', hot('night'), () => { ui.mode = 'night'; ui.n = {}; drawHost(); })),
+    step('vote', asked > 0 && !G.open, 'Suspicion vote',
+      G.open ? [h('p', {}, voted + ' of ' + A.length + ' have voted.' + (voted === A.length ? ' The Messiah is deciding.' : ' Waiting for ' + A.filter(p => !G.open.votes[p.id]).map(p => p.name).join(', ') + '.')), btn('Close the vote', '', () => { endBallot(G); sync(); })]
+        : [asked > 0 && h('p', {}, last('vote').text.replace('Suspicion vote: ', 'Named most: ')), btn(asked ? 'Ask everyone again' : 'Ask everyone who the mafia is', hot('vote'), ask)],
       h('div', { class: 'chips tiny' }, h('span', {}, 'Ask automatically'), [[0, 'Off'], [3, '3 min'], [5, '5 min'], [10, '10 min']].map(([m, l]) =>
         h('button', { type: 'button', class: 'chip', 'aria-pressed': String(G.askEvery === m), onclick: () => { G.askEvery = m; G.lastAsk = Date.now(); saveHost(); drawHost(); } }, l)))),
-    h('div', { class: 'step' }, h('h3', {}, 'Show of hands'),
+    step('out', left <= 0, 'Show of hands',
       G.outs.map(id => h('p', {}, byId(G, id).name + ' was voted out.')),
-      left > 0 && btn(G.outs.length ? 'Eliminate a second person' : 'Eliminate someone', '', () => { ui.mode = 'out'; ui.out = null; drawHost(); })),
-    w && h('div', { class: 'step' }, h('h3', {}, 'The pawn: ' + byId(G, w.id).name),
+      left > 0 && btn(G.outs.length ? 'Eliminate a second person' : 'Eliminate someone', hot('out'), () => { ui.mode = 'out'; ui.out = null; drawHost(); })),
+    w && step('pawn', w.order && w.followed !== null, 'The pawn: ' + byId(G, w.id).name,
       w.order ? [h('blockquote', {}, w.order), h('p', {}, 'Did they follow this order?'),
         h('div', { class: 'chips big' }, [[true, 'Followed'], [false, 'Not followed']].map(([v, l]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(w.followed === v), onclick: () => { w.followed = v; saveHost(); drawHost(); } }, l))),
         h('p', { class: 'hint' }, 'The game acts on your answer when the next round starts. Until then you can change it.')]
-        : h('p', {}, asked || voted !== null ? 'Waiting for the mafia to send an order.' : 'The mafia can send an order once you ask for a suspicion vote.')),
-    btn('Next round', 'primary', () => { remember(); const r = nextRound(G); G.lastAsk = Date.now();
-      flashAll([r.fallen && r.fallen.name + ' has died again.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' ')); sync();
-    }, { disabled: (!asked && !voted) || orderPending(G) }),
+        : h('p', {}, asked || G.open ? 'Waiting for the mafia to send an order.' : 'The mafia can send an order once you ask for a suspicion vote.')),
+    btn('Next round', hot('next'), goNext, { disabled: (!asked && !voted) || orderPending(G) }),
     orderPending(G) && h('p', { class: 'hint' }, 'First, say whether the pawn followed the order.'),
     !asked && !voted && h('p', { class: 'hint' }, 'Hold at least one suspicion vote first. Without it, only the killer\u2019s score would move much.'),
+    bots && btn(G.open ? 'The bots are voting\u2026' : 'Play this step for me', '', playStep, { disabled: !!G.open }),
     undo && btn('Undo last step', 'text', undoLast),
     btn(ui.sure ? 'Tap again to end for everyone' : 'End game', 'text', () => { if (ui.sure) return endRoom(); ui.sure = 1; drawHost(); setTimeout(() => { ui.sure = 0; drawHost(); }, 4000); }));
 }
 function finalList(players) {
-  return h('ul', { class: 'table' }, players.map(p => h('li', { class: p.alive ? '' : 'dead' },
+  return h('ul', { class: 'table' }, players.map(p => h('li', { class: p.alive ? '' : 'dead' }, icon(p.role),
     h('span', { class: 'nm' }, p.name), h('span', { class: 'role ' + p.role }, ROLES[p.role].name), h('span', { class: 'num' }, p.score))));
 }
+const endCard = (w, players, best, ...rest) => h('section', { class: 'card rolecard' }, glass(w === 'town' ? 'dawn' : 'mafia'), h('h1', {}, w === 'town' ? 'The town wins' : 'The mafia wins'), finalList(players), best && h('p', {}, 'Sharpest ghost: ' + best), ...rest);
 function drawOverHost() {
-  const b = bestGhost(G);
-  return h('section', { class: 'card' }, h('h1', {}, G.winner === 'town' ? 'The town wins' : 'The mafia wins'), finalList(G.players),
-    b && h('p', {}, 'Sharpest ghost: ' + b),
+  return h('div', { class: 'desk full' }, endCard(G.winner, G.players, bestGhost(G),
     btn('Play again with the same people', 'primary', () => {
-      const g = freshGame(G.code); g.flashes = G.flashes; g.askEvery = G.askEvery;
-      g.players = G.players.map(p => ({ id: p.id, secret: p.secret, name: p.name, alive: true, role: null, score: RULES.start, trend: 0, inbox: [] }));
+      const g = freshGame(G.code); g.flashes = G.flashes; g.askEvery = G.askEvery; g.practice = G.practice;
+      const deal = G.practice ? shuffle(G.players.map(p => p.role)) : [];
+      g.players = G.players.map((p, i) => ({ id: p.id, secret: p.secret, name: p.name, bot: p.bot, alive: true, role: deal[i] || null, score: RULES.start, trend: 0, inbox: [] }));
       G = g; undo = null; ui = {}; sync();
     }),
-    undo && btn('Undo last step', 'text', undoLast), btn('Close the room', 'text', endRoom));
+    undo && btn('Undo last step', 'text', undoLast), btn('Close the room', 'text', endRoom)), drawStory(G.log, 'What really happened'));
 }
 function endRoom() {
   conns.forEach(c => { try { c.send({ t: 'end' }); } catch (e) {} });
@@ -305,7 +416,7 @@ setInterval(() => {
   });
   if (gone) drawHost();
 }, 4000);
-window.addEventListener('beforeunload', e => { if (G && G.phase === 'play') { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (G && G.phase === 'play' && !G.practice) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------- Player ----------
 let heard = 0;   // last time God's tablet was heard from
@@ -371,65 +482,68 @@ function drawPlayer() {
   const bar = !link && h('div', { class: 'notice' }, V || pu.missing ? 'Lost God\u2019s tablet. Reconnecting\u2026' : 'Finding the room\u2026',
     pu.slow && ' If this keeps happening, try switching between Wi-Fi and mobile data.');
   const leave = btn(pu.sure ? 'Tap again to leave' : 'Leave', 'text', () => { if (!pu.sure) { pu.sure = 1; return drawPlayer(); } send({ t: 'leave' }); quit(); });
-  if (!V) return paint(bar, leave);
-  const me = V.me, others = V.players.filter(p => p.alive && p.id !== me.id);
-  if (V.phase === 'lobby') return paint(bar, h('section', { class: 'card' }, h('h1', {}, 'You\u2019re in, ' + me.name), h('p', {}, 'God is handing out roles. Keep this page open.'),
-    h('ul', { class: 'table' }, V.players.map(p => h('li', {}, h('span', { class: 'nm' }, p.name)))), leave));
-  if (V.phase === 'over') return paint(bar, h('section', { class: 'card' }, h('h1', {}, V.winner === 'town' ? 'The town wins' : 'The mafia wins'), finalList(V.players),
-    V.bestGhost && h('p', {}, 'Sharpest ghost: ' + V.bestGhost), leave));
+  paint(bar, V && playerScreen(V, pu, send, drawPlayer), (!V || V.phase !== 'play') && leave);
+}
+// One phone's screen. V is what they may know, pu is what they have tapped so far.
+function playerScreen(V, pu, send, redraw) {
+  const me = V.me, others = V.players.filter(p => p.alive && p.id !== me.id), card = (cls, ...k) => h('section', { class: 'card ' + cls }, ...k);
+  const pane = (kind, title, ...k) => card('window', glass(kind), h('div', {}, h('h2', {}, title), ...k));
+  if (V.phase === 'lobby') return [card('rolecard', glass('messiah'), h('h1', {}, 'You\u2019re in, ' + me.name), h('p', {}, 'God is handing out roles. Keep this page open.')),
+    card('', h('h2', {}, 'At the table'), h('ul', {}, V.players.map(p => h('li', {}, h('span', { class: 'nm' }, p.name)))))];
+  if (V.phase === 'over') return [endCard(V.winner, V.players, V.bestGhost), drawStory(V.log, 'What really happened')];
 
-  const scores = h('section', { class: 'card' }, h('h2', {}, 'Confidence'),
+  const top = h('div', { class: 'top' }, h('span', {}, me.name), h('small', {}, 'Round ' + V.round));
+  const scores = card('', h('h2', {}, 'Confidence'),
     h('ul', { class: 'scores' }, others.map(p => h('li', {}, h('span', { class: 'nm' }, p.name),
       h('span', { class: 'bar' }, h('i', { style: 'width:' + p.score + '%' })), h('span', { class: 'num' }, p.score),
       h('span', { class: 'tr', 'aria-label': p.trend > 0 ? 'up' : p.trend < 0 ? 'down' : 'no change' }, p.trend > 0 ? '\u25b2' : p.trend < 0 ? '\u25bc' : '\u2013'))),
-      me.alive && h('li', { class: 'self' }, h('span', { class: 'nm' }, me.name + ' (you)'), h('span', {}, 'Only others can see this'))));
+      me.alive && h('li', { class: 'self' }, h('span', { class: 'nm' }, 'You'), h('span', {}, 'Only others can see yours'))));
+  const active = V.active && pane(V.active.kind, MIRACLES[V.active.kind].name, h('p', {}, V.active.text));
 
-  if (!me.alive) {
-    const phr = [WARN.heat, WARN.betrayed];
-    return paint(bar,
-      h('section', { class: 'card ghost' }, h('h1', {}, 'You\u2019re a ghost'), h('p', {}, 'Stay silent in the room. Here, you can whisper. It can be true or a lie, and nobody will know it came from you.'),
-        V.whisper ? h('p', { class: 'sent' }, 'To ' + V.players.find(p => p.id === V.whisper.to).name + ': \u201c' + V.whisper.text + '\u201d Only some whispers get through at the end of each round.')
-          : [h('h3', {}, 'Who hears it?'), people(others, pu.to, id => { pu.to = id; drawPlayer(); }),
-            h('label', { for: 'w' }, 'What do they hear?'),
-            h('textarea', { id: 'w', maxlength: 120, rows: 3, value: pu.text || '', oninput: e => { pu.text = e.target.value; document.getElementById('ws').disabled = !(pu.to && pu.text.trim()); } }),
-            h('p', { class: 'hint' }, 'Or sound exactly like the game:'),
-            h('div', { class: 'chips' }, phr.map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.text = t; drawPlayer(); } }, t))),
-            btn('Send whisper', 'primary', () => send({ t: 'whisper', to: pu.to, text: pu.text }), { id: 'ws', disabled: !(pu.to && (pu.text || '').trim()) })]),
-      h('section', { class: 'card' }, h('h2', {}, 'Bet on a mafia'), h('p', {}, V.bet ? 'Your bet is in. You can change it until the round ends.' : 'The best guesser is named when the game ends.'), people(others, V.bet, id => send({ t: 'bet', target: id }))),
-      scores);
-  }
-  const b = V.ballot, role = ROLES[me.role], mi = V.miracle, bk = V.back, pw = V.pawn;
-  const dead = V.players.filter(p => !p.alive);
-  paint(bar,
-    V.active && h('section', { class: 'card omen' }, h('h2', {}, MIRACLES[V.active.kind].name), h('p', {}, V.active.text)),
-    bk && h('section', { class: 'card' }, h('h2', {}, bk.pawn ? 'You came back as a pawn' : bk.freed ? 'You are free' : 'You came back'),
-      !bk.pawn ? h('p', {}, bk.freed ? 'You followed your orders. The mafia have no hold on you now.' : 'Nobody controls you, and you are on the same side as before.')
-        : bk.order ? [h('p', {}, 'The mafia order you to:'), h('blockquote', {}, bk.order), h('p', {}, 'Do it at the table this round, or you die again. God is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))]
-          : h('p', {}, 'You still win with your own side. But when an order from the mafia appears here, follow it or die again. ' + plural(bk.left, 'order') + ' and you are free.')),
-    b && h('section', { class: 'card vote' }, h('h1', {}, 'Who is mafia?'),
+  if (!me.alive) return [top,
+    card('ghost', h('div', { class: 'window' }, glass('ghost'), h('div', {}, h('h1', {}, 'You\u2019re a ghost'), h('p', {}, 'Stay silent in the room. Whisper here instead.'))), h('p', {}),
+      V.whisper ? h('p', { class: 'sent' }, 'To ' + V.players.find(p => p.id === V.whisper.to).name + ': \u201c' + V.whisper.text + '\u201d Only some whispers get through at the end of each round.')
+        : [h('p', {}, 'It can be true or a lie. Nobody will know it came from you.'), h('h3', {}, 'Who hears it?'), people(others, pu.to, id => { pu.to = id; redraw(); }),
+          h('label', { for: 'w' }, 'What do they hear?'),
+          h('textarea', { id: 'w', maxlength: 120, rows: 3, value: pu.text || '', oninput: e => { pu.text = e.target.value; document.getElementById('ws').disabled = !(pu.to && pu.text.trim()); } }),
+          h('p', {}, 'Or sound exactly like the game:'),
+          h('div', { class: 'chips' }, [WARN.heat, WARN.betrayed].map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.text = t; redraw(); } }, t))),
+          btn('Send whisper', 'primary', () => send({ t: 'whisper', to: pu.to, text: pu.text }), { id: 'ws', disabled: !(pu.to && (pu.text || '').trim()) })]),
+    active,
+    card('', h('h2', {}, 'Bet on a mafia'), h('p', {}, V.bet ? 'Your bet is in. You can change it until the round ends.' : 'The best guesser is named when the game ends.'), people(others, V.bet, id => send({ t: 'bet', target: id }))),
+    scores];
+
+  const b = V.ballot, role = ROLES[me.role], mi = V.miracle, bk = V.back, pw = V.pawn, dead = V.players.filter(p => !p.alive);
+  return [top,
+    b && card('vote', h('h1', {}, 'Who is mafia?'),
       b.voted ? h('p', {}, 'Your vote is in. Nobody at the table can see it.')
-        : [people(others, pu.pick, id => { pu.pick = id; drawPlayer(); }),
+        : [people(others, pu.pick, id => { pu.pick = id; redraw(); }),
           btn('Lock in vote', 'primary', () => send({ t: 'vote', target: pu.pick, ballot: b.id }), { disabled: !pu.pick })]),
-    mi && h('section', { class: 'card omen' }, h('h2', {}, 'Your miracle'),
+    mi && card('omen', h('h2', {}, 'Your miracle'),
       mi.choice ? h('p', {}, mi.choice.kind === 'pass' ? 'You let this round pass.' : MIRACLES[mi.choice.kind].name + ' happens when the vote closes.')
-        : [h('div', { class: 'stack' }, mi.offer.map(k => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pu.mk === k), onclick: () => { pu.mk = k; drawPlayer(); } }, h('b', {}, MIRACLES[k].name), h('br'), MIRACLES[k].desc))),
-          pu.mk === 'resurrection' && [h('h3', {}, 'Who comes back?'), people(dead, pu.mt, id => { pu.mt = id; drawPlayer(); })],
+        : [h('div', { class: 'stack' }, mi.offer.map(k => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pu.mk === k), onclick: () => { pu.mk = k; redraw(); } }, glass(k), h('span', {}, h('b', {}, MIRACLES[k].name), MIRACLES[k].desc)))),
+          pu.mk === 'resurrection' && [h('h3', {}, 'Who comes back?'), people(dead, pu.mt, id => { pu.mt = id; redraw(); })],
           mi.offer.length > 0 && btn('Perform miracle', 'primary', () => send({ t: 'miracle', kind: pu.mk, target: pu.mt }), { disabled: !pu.mk || (pu.mk === 'resurrection' && !pu.mt) }),
           btn('Not this round', 'text', () => send({ t: 'miracle', kind: 'pass' }))]),
-    pw && h('section', { class: 'card' }, h('h2', {}, pw.name + ' is your pawn'),
+    bk && pane(bk.pawn ? 'pawn' : 'resurrection', bk.pawn ? 'You came back as a pawn' : bk.freed ? 'You are free' : 'You came back',
+      !bk.pawn ? h('p', {}, bk.freed ? 'You followed your orders. The mafia have no hold on you now.' : 'Nobody controls you, and you are on the same side as before.')
+        : bk.order ? h('p', {}, 'The mafia have sent an order. Do it at the table this round, or you die again.')
+          : h('p', {}, 'You still win with your own side. But when an order from the mafia appears here, follow it or die again. ' + plural(bk.left, 'order') + ' and you are free.')),
+    bk && bk.pawn && bk.order && card('', h('h2', {}, 'Your order'), h('blockquote', {}, bk.order), h('p', {}, 'God is watching. ' + (bk.left > 1 ? 'Follow ' + bk.left + ' orders to be free.' : 'Follow this one and you are free.'))),
+    pw && card('', h('h2', {}, icon('pawn'), pw.name + ' is your pawn'),
       pw.order ? [h('p', {}, 'This round\u2019s order:'), h('blockquote', {}, pw.order)]
         : !pw.open ? h('p', {}, 'You can send an order once the suspicion vote opens. They won\u2019t know who sent it.')
-        : [h('p', {}, 'Order something God can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; drawPlayer(); }),
-          pu.on && h('div', { class: 'chips' }, ['Accuse # of being mafia.', 'Defend # out loud.', 'Raise your hand to vote # out.'].map(t => t.replace('#', V.players.find(p => p.id === pu.on).name)).map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.ot = t; drawPlayer(); } }, t))),
+        : [h('p', {}, 'Order something God can see at the table. Only one order is sent each round.'), people(others.concat({ id: me.id, name: me.name }).filter(p => p.id !== pw.id), pu.on, id => { pu.on = id; redraw(); }),
+          pu.on && h('div', { class: 'chips' }, ['Accuse # of being mafia.', 'Defend # out loud.', 'Raise your hand to vote # out.'].map(t => t.replace('#', V.players.find(p => p.id === pu.on).name)).map(t => h('button', { type: 'button', class: 'chip', onclick: () => { pu.ot = t; redraw(); } }, t))),
           h('label', { for: 'o' }, 'Order'),
           h('textarea', { id: 'o', maxlength: 120, rows: 2, value: pu.ot || '', oninput: e => { pu.ot = e.target.value; document.getElementById('os').disabled = !pu.ot.trim(); } }),
           btn('Send order', 'primary', () => send({ t: 'order', text: pu.ot }), { id: 'os', disabled: !(pu.ot || '').trim() })]),
-    h('section', { class: 'card file' }, h('h2', {}, 'Round ' + V.round),
-      pu.role ? [h('div', { class: 'rolename' }, role.name), h('p', {}, role.desc), V.mates.length > 0 && h('p', {}, 'Also mafia: ' + V.mates.join(', ')), btn('Hide my role', '', () => { pu.role = false; drawPlayer(); })]
-        : btn('Show my role', '', () => { pu.role = true; drawPlayer(); })),
-    h('section', { class: 'card' }, h('h2', {}, 'Whispers'),
+    active,
+    pu.role ? card('rolecard', glass(me.role), h('div', { class: 'rolename' }, role.name), h('p', {}, role.desc), V.mates.length > 0 && h('p', {}, 'Also mafia: ' + V.mates.join(', ')), btn('Hide my role', '', () => { pu.role = false; redraw(); }))
+      : card('', h('h2', {}, 'Your role'), h('p', {}, 'Check that nobody can see your screen.'), btn('Show my role', '', () => { pu.role = true; redraw(); })),
+    card('', h('h2', {}, 'Whispers'),
       V.inbox.length ? V.inbox.map(t => h('blockquote', {}, t)) : h('p', {}, V.round === 1 ? 'Messages may appear here between rounds. Some will be lies.' : 'Nothing reached you this round.')),
-    scores);
+    scores];
 }
 
 // ---------- Start ----------

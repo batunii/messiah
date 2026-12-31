@@ -23,6 +23,10 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 
 A pawn keeps their own side but gets orders from the mafia. God tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
 
+## Trying it alone
+
+**Practise alone** on the home screen starts a game with eight bots on one device, with no internet needed. You are God, and you can open any bot's phone and play it by hand. In a real room, **Add a bot player** fills empty seats, so two or three phones are enough to test connections.
+
 ## Data
 
 There is no database. The game lives in God's browser tab: it survives a refresh and is erased when the tab closes. PeerJS's free service introduces the phones to the tablet, so everyone needs internet.
@@ -35,5 +39,6 @@ There is no database. The game lives in God's browser tab: it survives a refresh
 npm install
 npm run build      # rebuild index.html
 npm run simulate   # check how much scores reveal about the mafia
+npm run screens    # save a picture of every screen to test/shots
 npm test           # play full games across simulated phones
 ```

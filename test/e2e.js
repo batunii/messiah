@@ -22,7 +22,7 @@ const leak=async(n)=>{const v=await ph[n].evaluate(()=>V);const me=v.players.fin
 for(const n of names)await leak(n);
 const press=(pg,t)=>pg.getByRole('button',{name:t,exact:true}).click();
 const hide=async()=>{for(const p of [god,...Object.values(ph)]){await p.waitForSelector('#flash.show');await p.evaluate(()=>hideFlash())}await god.waitForTimeout(450)};
-const night=async(k,t,d,w)=>{await press(god,'Record the night');for(const [q,a] of [['led',k],['attack',t],['doctor',d],['sex worker',w]]){const r=god.locator('.pick',{hasText:q});if(await r.count())await r.getByRole('button',{name:a,exact:true}).click()}await press(god,'Record the night')};
+const night=async(k,t,d,w)=>{await press(god,'Record the night');for(const [q,a] of [['led',k],['attack',t],['doctor',d],['sex worker',w],['detective',k]]){const r=god.locator('.pick',{hasText:q});if(await r.count())await r.getByRole('button',{name:a,exact:true}).click()}await press(god,'Record the night')};
 // blocked by sex worker
 await night('Asha','Finn','Nobody','Ben');await ph.Gus.waitForSelector('#flash.show');await ph.Gus.waitForTimeout(500);await ph.Gus.screenshot({path:'test/s2.png'});
 assert((await ph.Gus.textContent('#flash')).includes('Nobody died'));await hide();assert.equal(await god.evaluate(()=>G.night.result),'blocked');
