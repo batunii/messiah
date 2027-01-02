@@ -13,7 +13,7 @@ A phone companion for in-person Mafia. The Devil runs the game from a tablet, pl
 
 ## The Messiah
 
-The Messiah is on the town's side. Once a round, during the suspicion vote, they can perform one of two offered miracles. It lands when the vote closes, and each works once per game.
+The Messiah is on the town's side. Once a round, during the suspicion vote, they can perform one of two offered miracles, and once per game they can also raise the dead in the same round. It lands when the vote closes, and each works once per game.
 
 - **Resurrection:** a dead player returns. If they're from the town, a coin flip decides whether they come back free or as the mafia's pawn.
 - **Vision:** everyone sees three names, and at least one is mafia. Only in games dealt with 8 or more players and 2 or more mafia.
@@ -41,7 +41,11 @@ In round 2 he offers every phone one deal for 15 seconds: come back to life once
 - **If no townsperson taps in time,** the first mafia who tapped gets it, or a random one if none did. They owe no task.
 - **The Messiah** can tap, but is privately told it isn't for them.
 
-A mafia who taps sees the same screen as a townsperson. Taps stay hidden until the time is up. Otherwise the timing would give away which side has the deal, and so the side of anyone who comes back.
+A mafia who taps sees the same screen as a townsperson. Up to three townspeople are remembered, in the order they tapped. If the holder dies without doing the task, the deal and the debt pass to the next one. When none is left, a mafia gets it for free.
+
+Someone who returns through the deal comes back when the suspicion vote closes, and every screen calls it a Resurrection. Because the Messiah can perform Resurrection on top of another miracle, seeing both in one round proves nothing.
+
+Taps stay hidden until the time is up. Otherwise the timing would give away which side has the deal, and so the side of anyone who comes back.
 
 Phones only ever say that the deal is taken. The Devil also sends one empty threat that looks exactly like a real task. Tasks and threats are in `TASKS` and `BLUFFS` in `src/engine.js`.
 

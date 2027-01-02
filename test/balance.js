@@ -34,22 +34,22 @@ function play(g, s, trust) {
       al().forEach(p => { const o = al().filter(q => q !== p);
         E.castVote(g, p.id, wp(o, o.map(q => (p.role === 'mafia' ? (q.role === 'mafia' ? .25 : 1)
           : p.role === 'detective' && known.has(q.id) ? 30 : p.role === 'detective' && process.env.FILE !== '0' && (g.file || []).includes(q.id) ? 4 : (q.role === 'mafia' ? 1.6 + .2 * (g.round - 1) : 1) * Math.exp(trust * (q.score - 50) / 15)))).id, id); });
-      const me = al().find(p => E.hasPower(g, p));
-      if (me && !g.passed && !g.choice && R() < +(process.env.HEIR || .15)) { assert(E.chooseMiracle(g, me.id, 'heir', pick(al().filter(p => p !== me)).id)); s.heir = (s.heir || 0) + 1; }
-      if (me && (g.offer.length || !g.passed) && !g.choice) {
-        assert(g.open, 'vote must wait for the Messiah');
-        const k = g.offer.length && R() < .8 ? pick(g.offer) : 'pass', dead = g.players.filter(p => !p.alive);
-        assert(E.chooseMiracle(g, me.id, k, dead.length ? pick(dead).id : null));
-        if (k !== 'pass') { assert(g.landed && g.active.kind === k); g.landed = false; s.mir[k] = (s.mir[k] || 0) + 1; if (k === 'resurrection' && g.pawn) s.pawns++; }
+      const due = g.players.some(p => p.rising && p.diedRound < g.round), can = E.possible(g, 'resurrection');
+      const me = g.open && al().find(p => E.hasPower(g, p));   // not open if the only holder just came back
+      if (g.open && !g.choice && (me || E.stolen(g))) {
+        const S = E.stolen(g), use = !S || process.env.STEAL !== '0', pool = S ? E.raisable(g) : g.players.filter(p => !p.alive);
+        const heir = !S && !g.passed && R() < +(process.env.HEIR || .15), k = heir ? 'heir' : use && g.offer.length && R() < .8 ? pick(g.offer) : 'pass';
+        const raise = use && can && pool.length && !E.clash(g, k) && R() < .6 ? pick(pool).id : null;
+        assert(!g.offer.includes('resurrection'));
+        assert(S ? E.chooseStolen(g, k, null, raise) : E.chooseMiracle(g, me.id, k, heir ? pick(al().filter(p => p !== me)).id : null, raise));
+        if (heir) s.heir = (s.heir || 0) + 1;
+        if (k !== 'pass' && !heir) { s.mir[k] = (s.mir[k] || 0) + 1; assert(g.active.kind === k); if (S) s.stole = (s.stole || 0) + 1; }
+        if (S && k === 'vision') assert(!g.players.some(p => p.role === 'mafia' && g.active.text.includes(p.name + ',') | g.active.text.includes(p.name + '.')));
+        if (S && k === 'holy') assert(g.holy === 'exposed');
+        if (raise) { s.mir.resurrection = (s.mir.resurrection || 0) + 1; if (g.pawn && g.pawn.id === raise) s.pawns++; assert(E.byId(g, raise).alive && g.raised.text.includes(E.byId(g, raise).name)); if (due) s.held = (s.held || 0) + 1; }
+        if (!E.winner(g)) check(g); assert(g.players.every(p => { const v = E.viewFor(g, p.id); return !/stolen|byDeal/.test(JSON.stringify([v.active, v.raised])); }));
       }
-      if (E.stolen(g) && g.open && g.offer.length && !g.choice) {
-        const L = process.env.STEAL === '0' ? [] : g.offer, k = L.length && R() < .85 ? pick(L) : 'pass';
-        assert(E.chooseStolen(g, k, k === 'resurrection' ? pick(E.raisable(g)).id : null)); s.stole = (s.stole || 0) + (k !== 'pass'); g.landed = false;
-        if (k === 'vision') assert(!g.players.some(p => p.role === 'mafia' && g.active.text.includes(p.name + ',') | g.active.text.includes(p.name + '.')));
-        if (k === 'holy') assert(g.holy === 'exposed'); if (k === 'resurrection') assert(g.pawn);
-        check(g); assert(g.players.every(p => !JSON.stringify(E.viewFor(g, p.id).active || {}).includes('stolen')));
-      }
-      assert(!g.open);
+      assert(!g.open); if (due) { s.back = (s.back || 0) + 1; assert(!g.players.some(p => p.rising && p.diedRound < g.round)); } g.landed = false;
       if (w = E.winner(g)) break;
     }
     if (w) break;
@@ -60,7 +60,7 @@ function play(g, s, trust) {
       const t = pick(al().filter(p => p.role !== 'mafia' && p.id !== g.pawn.id));
       if (t) { assert(E.giveOrder(g, al().find(p => p.role === 'mafia').id, 'vote ' + t.name)); assert(E.orderPending(g)); g.pawn.followed = R() < .75; if (g.pawn.followed) forced = t.id; s.orders++; }
     }
-    if (process.env.FILE !== '0' && has('detective')) { const f = g.file.map(x => E.byId(g, x)); assert(f.length >= 2 && !f.includes(has('detective'))); }
+    if (process.env.FILE !== '0' && has('detective')) { const f = g.file.map(x => E.byId(g, x)); assert((f.length >= 2 || g.raised) && !f.includes(has('detective'))); }
     const c = {}; if (forced) c[forced] = 1; if (sus) c[sus] = -2; g.ballots.forEach(b => Object.entries(b.votes).forEach(([a, v]) => c[v] = (c[v] || 0) + (process.env.FILE !== '0' && E.byId(g, a).role === 'detective' ? 2 : 1)));
     for (let k = E.outsAllowed(g); k > 0 && !w; k--) {
       const live = Object.keys(c).filter(x => E.byId(g, x).alive); if (!live.length) break;
@@ -75,11 +75,11 @@ function play(g, s, trust) {
     if (nx.deal) {   // brave townspeople and mafia race for it; sometimes nobody moves
       al().filter(p => E.hasPower(g, p) || p.role === 'mafia').forEach(p => { if (R() < .5) E.reachDeal(g, p.id); });
       const t = al().filter(p => !E.hasPower(g, p) && p.role !== 'mafia' && !(E.livePawn(g) && g.pawn.id === p.id)), bold = R() < +(process.env.BRAVE || .7) && t.length;
-      if (bold) assert(E.reachDeal(g, pick(t).id));
+      if (bold) for (const q of E.shuffle(t).slice(0, 1 + Math.floor(R() * 3))) assert(E.reachDeal(g, q.id));
       E.closeDeal(g); assert(g.deal.state === (bold ? 'taken' : 'own'));
       s.deal = (s.deal || 0) + 1;
     }
-    s.mdeal = (s.mdeal || 0) + (g.deal && g.deal.state === 'own' ? 1 : 0); s.won = (s.won || 0) + (g.players.filter(p => p.deal).length > worn); s.rose = (s.rose || 0) + nx.risen.length; s.mrose = (s.mrose || 0) + nx.risen.filter(p => p.role === 'mafia').length;
+    s.mdeal = (s.mdeal || 0) + (g.deal && g.deal.state === 'own' ? 1 : 0); s.won = (s.won || 0) + (g.players.filter(p => p.deal).length > worn);
     if (w = E.winner(g)) break;
     check(g);
     const boo = g.players.reduce((x, p) => x + p.inbox.filter(t => t === 'boo').length, 0);
@@ -90,6 +90,7 @@ function play(g, s, trust) {
     const k = Math.min(r, 4); (s.auc[k] = s.auc[k] || [0, 0])[0] += a / M.length / T.length; s.auc[k][1]++;
     const top = Math.max(...al().map(p => p.score)), tops = al().filter(p => p.score === top); s.top += tops.filter(p => p.role === 'mafia').length / tops.length; s.base += M.length / al().length;
   }
+  if ((g.log || []).some(e => /deal passed to/.test(e.text))) s.passed = (s.passed || 0) + 1; if ((g.log || []).some(e => /The deal went to/.test(e.text))) s.exh = (s.exh || 0) + 1;
   s.games++; if (w === 'town') s.town++; s.rounds += g.round; s.one += g.round === 1;
 }
 const pc = (a, b) => b ? Math.round(100 * a / b) + '%' : '-';
@@ -97,6 +98,6 @@ function run(n, m, worker = true, trust = 0, messiah = true) {
   const s = { games: 0, town: 0, rounds: 0, one: 0, nights: 0, killed: 0, saved: 0, blocked: 0, none: 0, sent: 0, got: 0, warn: 0, between: 0, top: 0, base: 0, auc: {}, mir: {}, pawns: 0, orders: 0, refused: 0 };
   for (let i = 0; i < N; i++) play(deal(n, m, worker, messiah), s, trust);
   console.log([`${n}p/${m}m`, worker ? 'SW' : 'noSW', messiah ? 'MESSIAH' : 'plain', 'trust ' + trust, 'town ' + pc(s.town, s.games), 'rounds ' + (s.rounds / s.games).toFixed(1), '1-round ' + pc(s.one, s.games), 'saved ' + pc(s.saved, s.nights), 'blocked ' + pc(s.blocked, s.nights),
-    'whispers through ' + pc(s.got, s.sent), 'warned/round ' + (s.warn / s.between).toFixed(1), 'top is mafia ' + pc(s.top, s.between) + ' vs ' + pc(s.base, s.between), 'tell ' + Object.entries(s.auc).map(([k, a]) => k + ':' + pc(...a)).join(' '), ...(messiah ? ['miracles/game ' + (Object.values(s.mir).reduce((a, b) => a + b, 0) / s.games).toFixed(2), JSON.stringify(Object.fromEntries(Object.entries(s.mir).map(([k, v]) => [k, pc(v, s.games)]))), 'heirs ' + pc(s.heir || 0, s.games) + ' stolen/game ' + ((s.stole || 0) / s.games).toFixed(2), 'pawns ' + pc(s.pawns, s.games), 'refused ' + s.refused, 'deal offered ' + pc(s.deal || 0, s.games) + ' task ' + pc(s.task || 0, s.games) + ' died of it ' + pc(s.broke, s.games) + ' won ' + pc(s.won, s.games) + ' returned ' + pc(s.rose, s.games) + ' (mafia ' + pc(s.mrose, s.games) + ')'] : [])].join(' | '));
+    'whispers through ' + pc(s.got, s.sent), 'warned/round ' + (s.warn / s.between).toFixed(1), 'top is mafia ' + pc(s.top, s.between) + ' vs ' + pc(s.base, s.between), 'tell ' + Object.entries(s.auc).map(([k, a]) => k + ':' + pc(...a)).join(' '), ...(messiah ? ['miracles/game ' + (Object.values(s.mir).reduce((a, b) => a + b, 0) / s.games).toFixed(2), JSON.stringify(Object.fromEntries(Object.entries(s.mir).map(([k, v]) => [k, pc(v, s.games)]))), 'heirs ' + pc(s.heir || 0, s.games) + ' stolen/game ' + ((s.stole || 0) / s.games).toFixed(2), 'pawns ' + pc(s.pawns, s.games), 'refused ' + s.refused, 'deal offered ' + pc(s.deal || 0, s.games) + ' task ' + pc(s.task || 0, s.games) + ' died of it ' + pc(s.broke, s.games) + ' won ' + pc(s.won, s.games) + ' passed on ' + pc(s.passed || 0, s.games) + ' reached mafia ' + pc(s.exh || 0, s.games) + ' returns ' + pc(s.back || 0, s.games) + ' both at once ' + pc(s.held || 0, s.games)] : [])].join(' | '));
 }
 for (const [n, m] of [[7, 2], [8, 2], [9, 2], [10, 3], [12, 3], [15, 4]]) { run(n, m, true, 0, false); run(n, m); }

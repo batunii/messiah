@@ -17,7 +17,7 @@ const ROLE_MORE = {
 };
 // What each miracle means for the table
 const MEANING = {
-  resurrection: 'They keep their old role. Someone from the town might be free, or might be the mafia\u2019s pawn. Only they and the mafia know.',
+  resurrection: 'Was it the Messiah\u2019s miracle, or the Devil faking one? They could be free, mafia, or the mafia\u2019s pawn. Only the Messiah knows if it was theirs.',
   vision: 'Is it a real clue, or did it come from the Devil? If the Devil has stolen the Messiah\u2019s power, all three are innocent.',
   blood: 'Hold two shows of hands, one after the other.',
   holy: 'You won\u2019t be told which. If nobody can be saved, the doctor and the sex worker can\u2019t stop a kill.',
@@ -54,7 +54,7 @@ const BOOK = [
     'The detective has a private list of suspects, and at least one of them is mafia. It has 3 names with up to 7 players, 4 with 8 to 11, and 5 with 12 or more. A new list opens when its mafia are gone or too few names are left alive.',
     'The detective\u2019s suspicion vote also counts twice. The table isn\u2019t told.'] },
   { id: 'miracles', art: 'messiah', title: 'Miracles', body: [
-    'During the suspicion vote, the Messiah may perform one miracle from a choice of two. It lands on every screen when the vote closes. Nobody is told who did it. Each miracle works once per game.',
+    'During the suspicion vote, the Messiah may perform one miracle from a choice of two. It lands on every screen when the vote closes. Nobody is told who did it. Each works once per game. Resurrection is extra: the Messiah can use it in the same round as another miracle.',
     { items: [['Resurrection:', 'a dead player returns with their old role. If they\u2019re from the town, a coin flip decides whether they come back free or as the mafia\u2019s pawn. A mafia comes back as mafia.'],
       ['Vision:', 'everyone sees three names, and at least one is mafia. If the detective still has 4 or more names, it also clears an innocent from their list. Only in games with 8 or more players and 2 or more mafia.'],
       ['Blood moon:', 'the table votes out two people this round.'],
@@ -67,10 +67,11 @@ const BOOK = [
     'In round 2, if at least 5 people are alive, every phone is offered one deal: come back from the dead once. You have about 15 seconds.',
     { items: [['The first villager to tap gets it,', 'even if a mafia was faster. Anyone in the town counts as a villager here, except the Messiah.'],
       ['They owe a task.', 'After a suspicion vote in round 2 or 3, their phone tells them to do something at the table. Do it, and the Devil owes them a return. Refuse, and they die.'],
-      ['If no villager taps,', 'the fastest mafia gets it with no task. If nobody taps at all, a random mafia does.'],
+      ['If they die without doing it,', 'the deal and the debt pass to the next villager who tapped, then the one after. Up to three are remembered.'],
+      ['If no villager taps, or none is left,', 'the fastest mafia gets it with no task. If no mafia tapped, a random one does.'],
       ['The Messiah can\u2019t take it.', 'The mafia\u2019s pawn isn\u2019t offered it.'],
       ['Every phone says \u201cThe deal is taken\u201d at the same moment.', 'Nobody is told who has it.'],
-      ['Coming back:', 'the holder returns at the start of the round after they die. It works once.']] },
+      ['Coming back:', 'after the suspicion vote in the round after they die. It works once. Every screen calls it a Resurrection, and only the Messiah knows it wasn\u2019t theirs.']] },
     'The Devil may also make demands of people who never took the deal. He won\u2019t say if he means it.'] },
   { id: 'dead', art: 'ghost', title: 'Ghosts', body: [
     'When you die, you become a ghost. Stay silent at the table, but keep playing on your phone.',
@@ -94,13 +95,14 @@ const DEVIL_BOOK = { id: 'running', art: 'devil', title: 'Running the game', bod
     ['Open the suspicion vote.', 'It closes when everyone has voted and the Messiah has decided.'],
     ['Watch the debate.', 'If someone owes the Devil a task or the mafia an order, you\u2019ll see it. Tap whether they did it. The game decides what happens next.'],
     ['Count the hands', 'and eliminate whoever the table chose.'],
-    ['Tap Next round.', 'Scores, whispers, deaths and returns all happen then.']] },
+    ['Tap Next round.', 'Scores change, whispers arrive, and debts to you are settled.']] },
   { items: [['You can\u2019t speak.', 'That was the deal with God. Call the night, ask for votes, and say nothing else: no hints, no arguing, no taking sides.'],
     ['You work through the game.', 'The temptations, threats, false warnings and stolen miracles do your talking.'],
     ['You can\u2019t cheat.', 'Nod truthfully to the detective, and tell the game what really happened.'],
     ['Empty threats:', 'the game sometimes sends a demand to someone who never took the deal. Nothing happens if they refuse. Don\u2019t give it away.'],
     ['False warnings:', 'some of the private messages between rounds are lies too. Your tablet tells you which.'],
-    ['If someone reveals a deal:', 'let it be. Nobody can prove it.'], ['Made a mistake?', 'Tap Undo last step.']] }] };
+    ['If someone reveals a deal:', 'let it be. Nobody can prove it.'],
+    ['Made a mistake?', 'Tap Undo last step.']] }] };
 // What to say at night. Each role is called even when it's gone.
 const NIGHT = [
   ['mafia', '\u201cEveryone, close your eyes. Mafia, open yours and choose a victim. Mafia, close your eyes.\u201d'],

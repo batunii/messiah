@@ -27,14 +27,29 @@ await press(p,'Did it');await p.locator('.first').screenshot({path:'test/shots/d
 await phone(p,'Cara');assert((await dev(p)).includes('The Devil owes you'));
 // Dies at night, comes back
 await p.evaluate(()=>{recordNight({killer:I('Asha').id,target:I('Cara').id})});await clear(p);assert((await dev(p)).includes('You will return'));await snap(p,'deal-dead');
-await p.evaluate(()=>{votes({});goNext()});assert((await p.textContent('#flash')).includes('Cara has returned'));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive&&!I('Cara').deal),true);
+await p.evaluate(()=>{votes({});goNext()});assert.equal(await p.evaluate(()=>I('Cara').alive),false,'not before the next vote');await clear(p);await p.evaluate(()=>{quiet();hideFlash();votes({})});
+assert((await p.textContent('#flash')).includes('Cara has returned from the dead'));assert(/Resurrection/.test(await p.textContent('#flash')));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive&&!I('Cara').deal),true);
+await phone(p,'Dev');assert((await dev(p)).includes('Cara has returned'));await snap(p,'deal-return-others');assert(!/"byDeal":true|"stolen":true/.test(await p.evaluate(()=>JSON.stringify(viewFor(G,I('Dev').id)))),'a phone can tell it was the Devil');await phone(p,'Cara');await snap(p,'deal-return');
+await p.evaluate(()=>goNext());await clear(p);
 await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));assert.equal(await p.evaluate(()=>I('Cara').alive||I('Cara').rising),false,'second death is final');
 // Stays quiet and dies; the most suspected holder gets a real mafia to defend
 p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.1;(act(I('Cara'),{t:'deal'}),closeDeal(G),sync());quiet();votes(m)},all('Cara'));
 assert.equal(await p.evaluate(()=>G.players.find(q=>G.deal.text.includes(q.name)).role),'mafia');assert(!(await p.evaluate(()=>G.deal.warn)),'mafia must not be warned here');await clear(p);
-await press(p,'Did not');await press(p,'Next round');assert((await p.textContent('#flash')).includes('Cara has died'));assert.equal(await p.evaluate(()=>I('Cara').alive||!!G.deal),false);
-// Holder dies before the task: the deal dies too
-p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.9;(act(I('Cara'),{t:'deal'}),closeDeal(G),sync());quiet();votes(m);voteOut(I('Cara').id);goNext()},all('Gus'));assert.equal(await p.evaluate(()=>G.deal),null);
+await press(p,'Did not');await press(p,'Next round');assert((await p.textContent('#flash')).includes('Cara has died'));assert.equal(await p.evaluate(()=>I('Cara').alive+G.deal.state),'falseown','nobody in line, so a mafia has it');
+// The queue: each holder who dies owing passes it on, then a mafia has it free, and no phone is told
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();Math.random=()=>.9;(act(I('Cara'),{t:'deal'}),closeDeal(G),sync());quiet();votes(m);G.deal.line=[I('Dev').id,I('Eve').id];G.deal.reserve=[I('Ben').id]},all('Gus'));await clear(p);
+const due=await p.evaluate(()=>G.deal.due);assert.equal(due,3);await p.evaluate(()=>voteOut(I('Cara').id));assert.equal(await p.evaluate(()=>byId(G,G.deal.by).name+G.deal.due),'Dev2');await clear(p);await phone(p,'Dev');assert((await dev(p)).includes('The deal is yours now'));await snap(p,'deal-passed');
+await phone(p,'Eve');assert(!(await dev(p)).includes('yours now'));await phone(p,null);await p.evaluate(()=>goNext());await clear(p);
+await p.evaluate(m=>{recordNight({killer:I('Asha').id,target:I('Dev').id});hideFlash()},0);assert.equal(await p.evaluate(()=>byId(G,G.deal.by).name),'Eve');
+await p.evaluate(()=>votes({}));await clear(p);assert.equal(await p.evaluate(()=>dealPending(G)),true);await press(p,'Did not');await p.evaluate(()=>goNext());assert.equal(await p.evaluate(()=>[I('Eve').alive,G.deal.state,I('Ben').deal]+''),'false,own,true','refusing passes it to a mafia');
+// A real queue: tapping order is kept, up to three
+p=await start();await p.evaluate(m=>{quiet();votes(m);goNext();for(const n of['Ben','Hana','Dev','Eve','Finn'])act(I(n),{t:'deal'});closeDeal(G)},all('Gus'));assert.equal(await p.evaluate(()=>[G.deal.by,...G.deal.line,...G.deal.reserve].map(i=>byId(G,i).name).join()),'Hana,Dev,Eve,Ben');
+// Killed with an open task: the Devil has to judge first, and a finished task is honoured
+await p.evaluate(m=>{G.deal.due=2;quiet();votes(m);sync()},all('Gus'));await clear(p);await p.evaluate(()=>{ui.mode='out';ui.out=I('Hana').id;drawHost()});assert(await p.getByRole('button',{name:'Eliminate Hana'}).isDisabled());await p.screenshot({path:'test/shots/deal-owes.png',fullPage:true});
+await p.evaluate(()=>{G.deal.done=true;drawHost()});await press(p,'Eliminate Hana');assert.equal(await p.evaluate(()=>I('Hana').rising),true);
+// A Devil's return and a Messiah's miracle land together
+p=await start();await p.evaluate(m=>{I('Cara').role='messiah';I('Ben').deal=true;quiet();voteOut(I('Ben').id);goNext();quiet();hideFlash();ask();G.offer=['vision','holy'];for(const q of alive(G))act(q,{t:'vote',target:alive(G).find(x=>x!==q).id,ballot:G.open.id});act(I('Cara'),{t:'miracle',kind:'holy'})});
+{const f=await p.textContent('#flash');assert(f.includes('Ben has returned')&&/Resurrection and Holy night/.test(f),f)}await clear(p);await phone(p,'Dev');{const t=await dev(p);assert(t.includes('Resurrection')&&t.includes('Holy night'))}await snap(p,'both-miracles');await phone(p,'Cara');assert(await p.evaluate(()=>!(G.used||[]).includes('resurrection')),'hers is still unused');
 // The Messiah reaches for it, is refused, and it stays open. A mafia takes it with no task.
 p=await start();await p.evaluate(m=>{I('Cara').role='messiah';quiet();votes(m);act(I('Cara'),{t:'miracle',kind:'pass'});goNext()},all('Gus'));await clear(p);
 await phone(p,'Cara');await press(p,'Take the deal');assert((await dev(p)).includes('t take the Devil’s deal'));await snap(p,'deal-messiah');assert.equal(await p.evaluate(()=>G.deal.state),'open');
@@ -59,5 +74,5 @@ await p.evaluate(()=>{G.file=[I('Ben').id,I('Cara').id,I('Dev').id];voteOut(I('B
 // The last mafia wears it: the game goes on through a night with no mafia
 p=await start();await p.evaluate(m=>{quiet();votes(m);voteOut(I('Ben').id);goNext();I('Asha').deal=true;voteOut(I('Asha').id)},all('Gus'));assert.equal(await p.evaluate(()=>G.phase),'play');assert((await p.textContent('#flash')).includes('My mafia still remains'));await clear(p);
 await press(p,'Record the night');await p.waitForSelector('text=No mafia are alive');for(const r of await p.locator('.pick').all())await r.getByRole('button',{name:'Nobody',exact:true}).click();await press(p,'Record the night');await clear(p);
-await p.evaluate(()=>{votes({});goNext()});assert.equal(await p.evaluate(()=>I('Asha').alive&&G.phase),'play');await p.evaluate(()=>voteOut(I('Asha').id));assert.equal(await p.evaluate(()=>G.winner),'town');
+await p.evaluate(()=>{votes({});goNext();quiet();votes({})});assert.equal(await p.evaluate(()=>I('Asha').alive&&G.phase),'play');await p.screenshot({path:'test/shots/deal-last.png'});await p.evaluate(()=>voteOut(I('Asha').id));assert.equal(await p.evaluate(()=>G.winner),'town');
 assert.deepEqual(errs,[]);console.log('Deal and detective rules pass');process.exit(0)})().catch(e=>{console.error(e);process.exit(1)});
