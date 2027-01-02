@@ -4,8 +4,8 @@ const RULES = {
   heatShare: 0.3, heatMinVoters: 2, heatPenalty: 12, noise: 3
 };
 const ROLES = {
-  mafia:     { name: 'Mafia',      desc: 'You serve the Devil. At night, choose someone to kill with your fellow mafia. By day, blend in. Naming a teammate raises your score, but they may be warned.' },
-  detective: { name: 'Detective',  desc: 'At night, point at one player. The Devil has to tell you truthfully whether they are mafia. Your case file lists suspects, and your suspicion vote counts twice.' },
+  mafia:     { name: 'Mafia',      desc: 'You serve the Devil. At night, choose someone to kill with your fellow mafia. By day, blend in. Your votes score like everyone else\u2019s, so you can betray a fellow mafia to look innocent. But they may be warned that one of their own named them.' },
+  detective: { name: 'Detective',  desc: 'At night, point at one player. The Devil nods or shakes his head, and he can\u2019t lie about it. Your case file lists suspects, and your suspicion vote counts twice.' },
   doctor:    { name: 'Doctor',     desc: 'At night, choose one player to protect. If the mafia attack them, they survive.' },
   worker:    { name: 'Sex worker', desc: 'At night, visit one player. If they are mafia, the mafia cannot kill anyone that night.' },
   messiah:   { name: 'Messiah',    desc: 'You lead the town against the Devil. Once a round, during the suspicion vote, you may perform a miracle. Each one is a gamble. Everyone sees it happen, but never who did it. If you die, the Devil steals the miracles you have left.' },

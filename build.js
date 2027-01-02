@@ -9,7 +9,7 @@ fs.writeFileSync('index.html', `<!DOCTYPE html>
 <style>
 ${[font('Grenze Gotisch', G, 500), font('Grenze Gotisch', G, 600), font('Alegreya Sans', A, 400), font('Alegreya Sans', A, 700)].join('\n')}
 ${fs.readFileSync('src/style.css', 'utf8')}</style></head><body>
-<main id="app"></main><div id="flash" role="alert"></div>
+<header id="bar"><button type="button" id="rulesbtn">Rules</button></header><main id="app"></main><div id="rules" role="dialog" aria-label="Rules"></div><div id="flash" role="alert"></div>
 <!-- PeerJS 1.5.5 (MIT) --><script>${r('node_modules/peerjs/dist/peerjs.min.js')}</script>
 <!-- qrcode-generator (MIT) --><script>${r('node_modules/qrcode-generator/dist/qrcode.js')}</script>
-${['engine', 'glass', 'bots', 'app'].map(f => `<script>\n${r(`src/${f}.js`)}</script>`).join('\n')}</body></html>`);
+${['engine', 'rules', 'glass', 'bots', 'app'].map(f => `<script>\n${r(`src/${f}.js`)}</script>`).join('\n')}</body></html>`);

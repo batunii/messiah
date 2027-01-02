@@ -7,7 +7,7 @@ const start=async()=>{const c=await br.newContext({viewport:{width:390,height:84
  await p.goto('http://127.0.0.1:9501/');await p.click('text=Start a practice game');
  await p.evaluate(()=>{['mafia','mafia','villager','doctor','detective','worker','villager','villager'].forEach((r,i)=>G.players[i].role=r);window.I=n=>G.players.find(q=>q.name===n);
   window.votes=m=>{ask();for(const p of alive(G))act(p,{t:'vote',target:(m[p.name]?I(m[p.name]):alive(G).find(q=>q!==p)).id,ballot:G.open.id})};window.quiet=()=>recordNight({killer:null,target:null})});
- await p.click('text=Send roles to phones');return p};
+ await p.click('text=Send roles to phones');await p.addStyleTag({content:'#bar{position:static!important}'});return p};
 const press=(p,t)=>p.getByRole('button',{name:t,exact:true}).click(),clear=async p=>{await p.waitForTimeout(400);await p.evaluate(()=>hideFlash());await p.waitForTimeout(400)};
 const phone=(p,n)=>p.evaluate(n=>{ui.phone=n&&I(n).id;ui.mine=ui.phone;drawHost()},n),dev=p=>p.locator('.device').textContent(),snap=(p,n)=>p.locator('.device').screenshot({path:`test/shots/${n}.png`});
 const all=n=>Object.fromEntries(['Asha','Ben','Cara','Dev','Eve','Finn','Gus','Hana'].filter(x=>x!==n).map(x=>[x,n]));

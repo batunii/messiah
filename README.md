@@ -33,7 +33,7 @@ The detective has a private case file: 3 names with up to 7 players, 4 with 8 to
 
 ## The Devil
 
-Whoever holds the tablet plays the Devil. He runs the game, sees every secret, and wants his mafia to beat the Messiah and the town. He may lie about anything except what he reports to the game and what he tells the detective at night. His warnings are sometimes true and sometimes lies, but whatever a miracle reveals is always true.
+Whoever holds the tablet plays the Devil. He has bet God that humans will destroy each other. He sees every secret, but the bet doesn't let him speak or act directly: beyond calling the night and asking for votes, he stays silent and works through the game's temptations, threats and lies. He must be truthful with the detective at night and when he reports to the game. His warnings are sometimes true and sometimes lies, but whatever a miracle reveals is always true.
 
 In round 2 he offers every phone one deal for 15 seconds: come back to life once.
 
@@ -54,6 +54,8 @@ Phones only ever say that the deal is taken. The Devil also sends one empty thre
 There is no database. The game lives in the Devil's browser tab: it survives a refresh and is erased when the tab closes. PeerJS's free service introduces the phones to the tablet, so everyone needs internet.
 
 ## Changing it
+
+The rules live in `src/rules.js`. The in-game Rules page and `rulebook.pdf` are both made from it, so run `npm run pdf` after changing them.
 
 `index.html` is generated, so edit the files in `src/`. Scoring numbers are in `RULES` at the top of `src/engine.js`.
 
