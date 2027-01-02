@@ -43,7 +43,7 @@ In round 2 he offers every phone one deal for 15 seconds: come back to life once
 
 A mafia who taps sees the same screen as a townsperson. Up to three townspeople are remembered, in the order they tapped. If the holder dies without doing the task, the deal and the debt pass to the next one. When none is left, a mafia gets it for free.
 
-Someone who returns through the deal comes back when the suspicion vote closes, and every screen calls it a Resurrection. Because the Messiah can perform Resurrection on top of another miracle, seeing both in one round proves nothing.
+Someone who returns through the deal comes back when the suspicion vote closes, and every screen calls it a Resurrection. Because the Messiah can perform Resurrection on top of another miracle, seeing both in one round proves nothing. A game can have up to two Resurrections, one from the Messiah (or the Devil, if he stole it) and one from the deal.
 
 Taps stay hidden until the time is up. Otherwise the timing would give away which side has the deal, and so the side of anyone who comes back.
 
