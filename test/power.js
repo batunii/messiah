@@ -28,19 +28,24 @@ await next(p);await p.evaluate(()=>{quiet();hideFlash()});await vote(p);await p.
 await p.evaluate(()=>{recordNight({killer:I('Asha').id,target:I('Gus').id,doctor:I('Gus').id});hideFlash()});assert.equal(await p.evaluate(()=>I('Gus').alive),false,'doctor cannot save');
 await vote(p);await p.locator('.stolen .chip',{hasText:'Séance'}).click();await press(p,'Use it');await clear(p);await next(p);
 assert(await p.evaluate(()=>G.log.filter(e=>/as a ghost/.test(e.text)).length>=2&&G.players.some(q=>q.inbox.some(t=>/is mafia\.|killed me\./.test(t)))),'no forged whispers');
-// Son of God, a good choice: the power moves when the round ends, even if the Messiah dies first
+// Son of God, a villager: the Messiah keeps the power and nobody is told. When the Messiah dies, the heir has it at once.
 p=await start();await p.evaluate(()=>quiet());await clear(p);await p.evaluate(()=>{ask();for(const q of alive(G))if(q.name!=='Cara')act(q,{t:'vote',target:I('Cara').id,ballot:G.open.id});act(I('Cara'),{t:'vote',target:I('Dev').id,ballot:G.open.id})});
-await phone(p,'Cara');await p.locator('.stack .chip',{hasText:'Son of God'}).click();await p.locator('.omen .big').getByRole('button',{name:'Dev',exact:true}).click();await snap(p,'son-choose');await press(p,'Pass on my power');assert((await dev(p)).includes('You will learn if you chose well'));
-await phone(p,'Dev');assert(!(await dev(p)).includes('Son of God'),'too early');await phone(p,null);await p.evaluate(()=>voteOut(I('Cara').id));await clear(p);await next(p);
-await phone(p,'Dev');assert((await dev(p)).includes('You are the Son of God'));await snap(p,'son-heir');assert.equal(await p.evaluate(()=>I('Dev').role+stolen(G)),'doctorfalse');
-await p.evaluate(()=>act(I('Dev'),{t:'deal'}));assert((await dev(p)).includes('You can’t take the Devil’s deal'));
-await p.evaluate(()=>{closeDeal(G);quiet();hideFlash()});await vote(p);await phone(p,'Dev');assert(!(await dev(p)).includes('Think you are about to die'),'only once');assert(await p.evaluate(()=>!!viewFor(G,I('Dev').id).miracle));
-await p.evaluate(()=>act(I('Dev'),{t:'miracle',kind:'pass'}));await p.evaluate(()=>voteOut(I('Dev').id));assert.equal(await p.evaluate(()=>stolen(G)),true,'the Devil takes it when the heir dies');
-// A bad choice: nothing shows until the round ends, then the Messiah dies and the Devil has the power
-p=await start();await p.evaluate(()=>quiet());await clear(p);await vote(p,['Cara','heir','Ben']);
-assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'true|false');const same=await p.evaluate(()=>{const a=JSON.stringify(viewFor(G,I('Cara').id));I('Ben').role='villager';const b=JSON.stringify(viewFor(G,I('Cara').id));I('Ben').role='mafia';return a===b});assert(same,'the Messiah can tell too soon');
-await p.evaluate(()=>goNext());assert((await p.textContent('#flash')).includes('Cara has died'));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'false|true');
+await phone(p,'Cara');await p.locator('.stack .chip',{hasText:'Son of God'}).click();await p.locator('.omen .big').getByRole('button',{name:'Dev',exact:true}).click();await snap(p,'son-choose');await press(p,'Name my heir');assert((await dev(p)).includes('Your heir is Dev'));await snap(p,'son-named');
+await next(p);await p.evaluate(()=>{closeDeal(G);hideFlash()});assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+hasPower(G,I('Cara'))),'true|true','the Messiah keeps the power');
+await phone(p,'Dev');assert(!(await dev(p)).includes('Son of God')&&!(await p.evaluate(()=>viewFor(G,I('Dev').id).power)),'the heir must not know');await phone(p,null);
+await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));await clear(p);
+await phone(p,'Dev');assert((await dev(p)).includes('You are the Son of God'));await snap(p,'son-heir');assert.equal(await p.evaluate(()=>I('Dev').role+stolen(G)),'doctorfalse');await phone(p,'Cara');assert((await dev(p)).includes('Dev carries your power'));
+await vote(p);await phone(p,'Dev');assert(!(await dev(p)).includes('Name an heir'),'only once');assert(await p.evaluate(()=>!!viewFor(G,I('Dev').id).miracle));
+await p.evaluate(()=>act(I('Dev'),{t:'miracle',kind:'pass'}));await p.evaluate(()=>voteOut(I('Dev').id));assert.equal(await p.evaluate(()=>stolen(G)),true,'the Devil takes it when the heir dies');await phone(p,'Cara');assert((await dev(p)).includes('The Devil has your miracles'));
+// Son of God, a mafia: the Messiah lives and can't tell. The Devil only gets the power when the Messiah dies.
+p=await start();await p.evaluate(()=>quiet());await clear(p);await vote(p,['Cara','heir','Ben']);await next(p);await p.evaluate(()=>{closeDeal(G);hideFlash()});
+assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)+'|'+hasPower(G,I('Cara'))),'true|false|true');
+assert(await p.evaluate(()=>{const v=()=>JSON.stringify(viewFor(G,I('Cara').id));const a=v();I('Ben').role='villager';const b=v();I('Ben').role='mafia';return a===b}),'the Messiah can tell who is mafia');
+await phone(p,'Ben');assert(!(await dev(p)).includes('was the Messiah'),'the mafia learned who the Messiah is');await phone(p,null);
+await p.evaluate(()=>recordNight({killer:I('Asha').id,target:I('Cara').id}));await clear(p);assert.equal(await p.evaluate(()=>I('Cara').alive+'|'+stolen(G)),'false|true');
 await phone(p,'Ben');assert((await dev(p)).includes('Cara was the Messiah'));await snap(p,'son-mafia');await phone(p,'Cara');assert((await dev(p)).includes('The Devil has your miracles'));
+// The heir dies first: the Devil gets it
+p=await start();await p.evaluate(()=>quiet());await clear(p);await vote(p,['Cara','heir','Dev']);await p.evaluate(()=>{voteOut(I('Dev').id);goNext();closeDeal(G);recordNight({killer:I('Asha').id,target:I('Cara').id})});assert.equal(await p.evaluate(()=>stolen(G)),true);
 // Vision clears a name only from a long case file; the Devil's clears a mafia, and the phone can't tell
 p=await start();assert.equal(await p.evaluate(()=>{G.players.pop();G.file=null;updateFile(G);const n=G.file.length;clearName(G,false,Math.random);return n+'|'+(G.cleared||[]).length}),'3|0');
 assert.equal(await p.evaluate(()=>{const has=()=>possible(G,'vision');const o=[has()];addBot(G,'villager');o.push(has());I('Ben').role='villager';o.push(has());I('Ben').role='mafia';I('Ben').alive=false;o.push(has());return o.join()}),'false,true,false,true','7 players; 8; 8 with one mafia; 8 with one of two mafia dead');

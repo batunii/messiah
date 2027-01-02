@@ -12,13 +12,13 @@ const ROLE_MORE = {
   detective: ['You win with the town, when every mafia is out.', 'You can share what you find, but then the mafia know who to kill. Nobody has to believe you.'],
   doctor: ['You win with the town, when every mafia is out.', 'You can protect yourself. You won\u2019t be told if you saved someone.'],
   worker: ['You win with the town, when every mafia is out.', 'Any mafia will do. It doesn\u2019t have to be the one leading the kill.'],
-  messiah: ['You win with the town, when every mafia is out.', 'Once per game, you can pass your power to someone you trust. If they are mafia, you die.'],
+  messiah: ['You win with the town, when every mafia is out.', 'Once per game, you can name an heir. If you die, they get your power, unless they are mafia. Then the Devil does.'],
   villager: ['You win with the town, when every mafia is out.', 'You are the only people who can safely tell the truth, and nobody will believe you.']
 };
 // What each miracle means for the table
 const MEANING = {
   resurrection: 'They keep their old role. Someone from the town might be free, or might be the mafia\u2019s pawn. Only they and the mafia know.',
-  vision: 'Is it a real clue, or did it come from the Devil? If the Messiah is dead, all three are innocent.',
+  vision: 'Is it a real clue, or did it come from the Devil? If the Devil has stolen the Messiah\u2019s power, all three are innocent.',
   blood: 'Hold two shows of hands, one after the other.',
   holy: 'You won\u2019t be told which. If nobody can be saved, the doctor and the sex worker can\u2019t stop a kill.',
   seance: 'Normally only one or two whispers get through. Ghosts can lie, so choose who to believe.'
@@ -35,7 +35,7 @@ const BOOK = [
   { id: 'laws', art: 'messiah', title: 'The four laws', body: [
     { items: [['Never show your phone.', 'You can claim anything about your role, your messages or a deal. You can\u2019t prove it.'],
       ['The Devil lies.', 'He can\u2019t speak, so he works through your phone. The messages he sends may be false.'],
-      ['Protect the Messiah.', 'If they die, the Devil steals their miracles, and nobody at the table is told.'],
+      ['Protect the Messiah.', 'If they die, the Devil can steal their miracles, and nobody at the table is told.'],
       ['The dead stay silent.', 'Ghosts can only speak through their phones.']] }] },
   { id: 'round', art: 'vote', title: 'How a round goes', body: [
     { steps: [['Night.', 'Everyone closes their eyes. The Devil wakes the mafia, the doctor, the sex worker and the detective in turn.'],
@@ -61,8 +61,8 @@ const BOOK = [
       ['Holy night:', 'a coin flip. Next night, either nobody can die, or nobody can be saved.'],
       ['S\u00e9ance:', 'every ghost whisper sent this round gets through.']] }] },
   { id: 'son', art: 'son', title: 'The Son of God', body: [
-    'Once per game, instead of a miracle, the Messiah can pass their power to anyone alive. They only learn if they chose well when the round ends.',
-    { items: [['They chose someone from the town:', 'that person keeps their role and gains the miracles.'], ['They chose a mafia:', 'the Messiah dies, and the Devil gets the miracles.']] }] },
+    'Once per game, instead of a miracle, the Messiah can name someone alive as their heir. Nothing changes while the Messiah lives. They keep their power, and nobody is told, not even the heir. If the Messiah dies:',
+    { items: [['The heir is from the town:', 'they become the Son of God. They keep their own role and gain the miracles.'], ['The heir is mafia, or already dead:', 'the Devil gets the miracles.']] }] },
   { id: 'deal', art: 'devil', title: 'The Devil\u2019s deal', body: [
     'In round 2, if at least 5 people are alive, every phone is offered one deal: come back from the dead once. You have about 15 seconds.',
     { items: [['The first villager to tap gets it,', 'even if a mafia was faster. Anyone in the town counts as a villager here, except the Messiah.'],
@@ -82,7 +82,7 @@ const BOOK = [
     { items: [['The mafia send one order a round,', 'for something the Devil can see at the table, such as \u201cDefend Dev out loud\u201d. The pawn isn\u2019t told who the mafia are.'],
       ['Obey,', 'and you live. After two orders, you are free.'], ['Refuse,', 'and you die again when the round ends.']] }] },
   { id: 'stolen', art: 'blood', title: 'If the Messiah dies', body: [
-    'The Devil steals every miracle that\u2019s left and may use one each round. They look exactly the same on your screens, but they always do harm.',
+    'Unless they named an heir from the town, the Devil steals every miracle that\u2019s left and may use one each round. They look exactly the same on your screens, but they always do harm.',
     { items: [['Resurrection', 'always makes a pawn, and never brings back the Messiah.'], ['Vision', 'names three innocents, and clears a real mafia for the detective.'],
       ['Holy night', 'means nobody can be saved.'], ['S\u00e9ance', 'adds a lie in the voice of each ghost.'], ['Blood moon', 'is the same, but the Devil picks the moment.']] }] }
 ];

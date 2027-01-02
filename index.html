@@ -2411,8 +2411,8 @@ const ROLES = {
   detective: { name: 'Detective',  desc: 'At night, point at one player. The Devil nods or shakes his head, and he can\u2019t lie about it. Your case file lists suspects, and your suspicion vote counts twice.' },
   doctor:    { name: 'Doctor',     desc: 'At night, choose one player to protect. If the mafia attack them, they survive.' },
   worker:    { name: 'Sex worker', desc: 'At night, visit one player. If they are mafia, the mafia cannot kill anyone that night.' },
-  messiah:   { name: 'Messiah',    desc: 'You lead the town against the Devil. Once a round, during the suspicion vote, you may perform a miracle. Each one is a gamble. Everyone sees it happen, but never who did it. If you die, the Devil steals the miracles you have left.' },
-  villager:  { name: 'Villager',   desc: 'You have no night power. Debate, read the scores and vote out the mafia. Protect the Messiah: if they die, the Devil steals their miracles.' }
+  messiah:   { name: 'Messiah',    desc: 'You lead the town against the Devil. Once a round, during the suspicion vote, you may perform a miracle. Each one is a gamble. Everyone sees it happen, but never who did it. If you die, the Devil steals the miracles you have left, unless you have named an heir from the town.' },
+  villager:  { name: 'Villager',   desc: 'You have no night power. Debate, read the scores and vote out the mafia. Protect the Messiah: if they die, the Devil can steal their miracles.' }
 };
 // Each miracle works once per game. PAWN: how a resurrected townsperson can come back.
 const PAWN = { chance: 0.5, ordersToFree: 2 };
@@ -2486,12 +2486,12 @@ function clearName(g, lie, rnd) {
 }
 
 // ---------- The Messiah ----------
-// The power starts with the Messiah, but can pass to a Son of God, or to the Devil
+// The power stays with the Messiah for life. When they die it goes to the Son of God they named, or to the Devil
 const hasPower = (g, p) => g.bearer ? g.bearer === p.id : p.role === 'messiah';
 const bearer = g => g.players.find(p => hasPower(g, p));
 const stolen = g => { const p = bearer(g); return g.bearer === 'devil' || !!(p && !p.alive && !p.rising); };
 // Whoever carries the power is never brought back by the Devil, and he only raises people he can use
-const raisable = g => g.players.filter(p => !p.alive && !p.rising && p.role !== 'mafia' && !hasPower(g, p));
+const raisable = g => g.players.filter(p => !p.alive && !p.rising && p.role !== 'mafia' && p.role !== 'messiah' && !hasPower(g, p));
 // Vision needs a table big enough for a 4-name case file, and at least 2 mafia. This looks at how the game was
 // dealt, not who is alive, or a missing Vision would tell the Messiah that a mafia had died.
 const inGame = (g, kind) => kind !== 'vision' || (fileSize(g.players.length) >= CLEAR_FROM && g.players.filter(p => p.role === 'mafia').length >= 2);
@@ -2511,8 +2511,8 @@ function chooseMiracle(g, id, kind, target) {
   if (kind === 'heir') {
     const t = byId(g, target);
     if (g.passed || !t || !t.alive || t === p) return false;
-    g.passed = true; g.choice = { kind, by: id, target };
-    note(g, 'messiah', p.name + ' named ' + t.name + ' the Son of God.', t.role === 'mafia' ? t.name + ' is mafia, so ' + p.name + ' dies when the round ends and the power is yours.' : 'The power passes when the round ends.');
+    g.passed = true; g.heir = target; g.choice = { kind, by: id, target };
+    note(g, 'messiah', p.name + ' named ' + t.name + ' the Son of God.', t.role === 'mafia' ? t.name + ' is mafia, so the power is yours if ' + p.name + ' dies.' : t.name + ' inherits the miracles if ' + p.name + ' dies.');
     endIfDone(g); return true;
   }
   if (!g.offer.includes(kind)) return false;
@@ -2521,20 +2521,13 @@ function chooseMiracle(g, id, kind, target) {
   endIfDone(g);
   return true;
 }
-// Settled when the round ends, so the Messiah can't use the answer to expose a mafia
-function settleHeir(g) {
-  const c = g.choice;
-  if (!c || c.kind !== 'heir') return null;
-  const p = byId(g, c.by), t = byId(g, c.target);
-  if (t.role === 'mafia') {
-    g.bearer = 'devil'; t.tempted = p.name;
-    if (!p.alive) return null;
-    p.alive = false; p.diedRound = g.round; p.how = 'trusted a mafia with the power'; note(g, 'ghost', p.name + ' trusted a mafia with the power and died.');
-    return p;
-  }
+// When the Messiah dies. Until then nothing changes and nobody is told, so the Messiah can't use it to test who is mafia.
+function inherit(g, p) {
+  if (p.role !== 'messiah' || g.bearer || !g.heir) return;
+  const t = byId(g, g.heir);
+  if (t.role === 'mafia') { g.bearer = 'devil'; t.tempted = p.name; note(g, 'devil', p.name + ' had named a mafia, ' + t.name + ', so the miracles are yours.'); return; }
   g.bearer = t.id; p.gave = t.name;
-  note(g, 'messiah', t.alive ? t.name + ' is the Son of God and carries the miracles now.' : t.name + ' died before the power reached them, so it is yours.');
-  return null;
+  note(g, 'messiah', t.alive ? t.name + ' is the Son of God and carries the miracles now.' : t.name + ' was already dead, so the miracles are yours.');
 }
 // The Devil chooses from everything the Messiah left behind
 function chooseStolen(g, kind, target) {
@@ -2729,6 +2722,7 @@ function kill(g, id, how) {
   closeBallot(g);
   p.alive = false; p.diedRound = g.round; p.how = how;
   if (how === 'voted out') note(g, 'ghost', p.name + ' was voted out.', 'They were ' + (p.role === 'mafia' ? 'mafia.' : 'innocent: ' + ROLES[p.role].name.toLowerCase() + '.'));
+  inherit(g, p);
   useDeal(g, p);
 }
 
@@ -2839,7 +2833,7 @@ function nextRound(g, rnd = Math.random) {
   if (!g.holy) g.active = null;
   g.players.forEach(p => { p.freed = false; });
   g.players.forEach(p => { p.byDeal = false; p.bluff = null; });
-  const risen = riseAgain(g), fallen = [settleHeir(g), settleDeal(g), settlePawn(g)].filter(Boolean);
+  const risen = riseAgain(g), fallen = [settleDeal(g), settlePawn(g)].filter(Boolean);
   g.round++;
   newRound(g);
   return { fallen, risen, deal: openDeal(g) };
@@ -2875,12 +2869,12 @@ function viewFor(g, id) {
     }
     if (me.alive && me.role === 'detective' && g.file) v.file = g.file.map(x => ({ name: nameOf(g, x), alive: byId(g, x).alive, cleared: (g.cleared || []).includes(x) }));
     v.active = g.active ? { kind: g.active.kind, text: g.active.text } : null;   // never says whose miracle it was
-    v.stolen = !me.alive && (g.bearer === 'devil' ? me.role === 'messiah' : hasPower(g, me));
+    v.stolen = !me.alive && stolen(g) && (me.role === 'messiah' || hasPower(g, me));
     const w = livePawn(g);
     if (me.alive && hasPower(g, me) && g.open) v.miracle = { offer: g.offer || [], choice: g.choice, heir: !g.passed };
-    v.power = g.choice && g.choice.kind === 'heir' && g.choice.by === id ? { is: 'passing', name: nameOf(g, g.choice.target) }
+    v.power = me.alive && me.role === 'messiah' && !g.bearer && g.heir ? { is: 'named', name: nameOf(g, g.heir), alive: byId(g, g.heir).alive }
       : me.role === 'mafia' ? (me.tempted ? { is: 'tempted', name: me.tempted } : null)
-      : g.bearer === id ? { is: 'son' } : me.gave ? { is: 'gave', name: me.gave } : null;
+      : g.bearer === id ? { is: 'son' } : me.gave && !stolen(g) ? { is: 'gave', name: me.gave } : null;
     if (me.alive && me.returned) v.back = w && w.id === id ? { pawn: true, order: w.order, left: PAWN.ordersToFree - w.obeyed } : { pawn: false, freed: !!me.freed };
     if (w && me.alive && me.role === 'mafia') v.pawn = { id: w.id, name: byId(g, w.id).name, order: w.order, open: asked(g) };
   }
@@ -2908,13 +2902,13 @@ const ROLE_MORE = {
   detective: ['You win with the town, when every mafia is out.', 'You can share what you find, but then the mafia know who to kill. Nobody has to believe you.'],
   doctor: ['You win with the town, when every mafia is out.', 'You can protect yourself. You won\u2019t be told if you saved someone.'],
   worker: ['You win with the town, when every mafia is out.', 'Any mafia will do. It doesn\u2019t have to be the one leading the kill.'],
-  messiah: ['You win with the town, when every mafia is out.', 'Once per game, you can pass your power to someone you trust. If they are mafia, you die.'],
+  messiah: ['You win with the town, when every mafia is out.', 'Once per game, you can name an heir. If you die, they get your power, unless they are mafia. Then the Devil does.'],
   villager: ['You win with the town, when every mafia is out.', 'You are the only people who can safely tell the truth, and nobody will believe you.']
 };
 // What each miracle means for the table
 const MEANING = {
   resurrection: 'They keep their old role. Someone from the town might be free, or might be the mafia\u2019s pawn. Only they and the mafia know.',
-  vision: 'Is it a real clue, or did it come from the Devil? If the Messiah is dead, all three are innocent.',
+  vision: 'Is it a real clue, or did it come from the Devil? If the Devil has stolen the Messiah\u2019s power, all three are innocent.',
   blood: 'Hold two shows of hands, one after the other.',
   holy: 'You won\u2019t be told which. If nobody can be saved, the doctor and the sex worker can\u2019t stop a kill.',
   seance: 'Normally only one or two whispers get through. Ghosts can lie, so choose who to believe.'
@@ -2931,7 +2925,7 @@ const BOOK = [
   { id: 'laws', art: 'messiah', title: 'The four laws', body: [
     { items: [['Never show your phone.', 'You can claim anything about your role, your messages or a deal. You can\u2019t prove it.'],
       ['The Devil lies.', 'He can\u2019t speak, so he works through your phone. The messages he sends may be false.'],
-      ['Protect the Messiah.', 'If they die, the Devil steals their miracles, and nobody at the table is told.'],
+      ['Protect the Messiah.', 'If they die, the Devil can steal their miracles, and nobody at the table is told.'],
       ['The dead stay silent.', 'Ghosts can only speak through their phones.']] }] },
   { id: 'round', art: 'vote', title: 'How a round goes', body: [
     { steps: [['Night.', 'Everyone closes their eyes. The Devil wakes the mafia, the doctor, the sex worker and the detective in turn.'],
@@ -2957,8 +2951,8 @@ const BOOK = [
       ['Holy night:', 'a coin flip. Next night, either nobody can die, or nobody can be saved.'],
       ['S\u00e9ance:', 'every ghost whisper sent this round gets through.']] }] },
   { id: 'son', art: 'son', title: 'The Son of God', body: [
-    'Once per game, instead of a miracle, the Messiah can pass their power to anyone alive. They only learn if they chose well when the round ends.',
-    { items: [['They chose someone from the town:', 'that person keeps their role and gains the miracles.'], ['They chose a mafia:', 'the Messiah dies, and the Devil gets the miracles.']] }] },
+    'Once per game, instead of a miracle, the Messiah can name someone alive as their heir. Nothing changes while the Messiah lives. They keep their power, and nobody is told, not even the heir. If the Messiah dies:',
+    { items: [['The heir is from the town:', 'they become the Son of God. They keep their own role and gain the miracles.'], ['The heir is mafia, or already dead:', 'the Devil gets the miracles.']] }] },
   { id: 'deal', art: 'devil', title: 'The Devil\u2019s deal', body: [
     'In round 2, if at least 5 people are alive, every phone is offered one deal: come back from the dead once. You have about 15 seconds.',
     { items: [['The first villager to tap gets it,', 'even if a mafia was faster. Anyone in the town counts as a villager here, except the Messiah.'],
@@ -2978,7 +2972,7 @@ const BOOK = [
     { items: [['The mafia send one order a round,', 'for something the Devil can see at the table, such as \u201cDefend Dev out loud\u201d. The pawn isn\u2019t told who the mafia are.'],
       ['Obey,', 'and you live. After two orders, you are free.'], ['Refuse,', 'and you die again when the round ends.']] }] },
   { id: 'stolen', art: 'blood', title: 'If the Messiah dies', body: [
-    'The Devil steals every miracle that\u2019s left and may use one each round. They look exactly the same on your screens, but they always do harm.',
+    'Unless they named an heir from the town, the Devil steals every miracle that\u2019s left and may use one each round. They look exactly the same on your screens, but they always do harm.',
     { items: [['Resurrection', 'always makes a pawn, and never brings back the Messiah.'], ['Vision', 'names three innocents, and clears a real mafia for the detective.'],
       ['Holy night', 'means nobody can be saved.'], ['S\u00e9ance', 'adds a lie in the voice of each ghost.'], ['Blood moon', 'is the same, but the Devil picks the moment.']] }] }
 ];
@@ -3474,8 +3468,9 @@ function drawSecrets() {
     det && G.file && row('detective', det.name + '\u2019s case file: ', G.file.map((id, i) => [i ? ', ' : '', h('span', { class: byId(G, id).role === 'mafia' ? 'role mafia' : byId(G, id).alive ? '' : 'dead' }, byId(G, id).name + ((G.cleared || []).includes(id) ? ' (cleared)' : ''))]), '.'),
     hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? ['The deal closes in ', secondsLeft(hx.until), ' seconds. ', hx.hands.length ? 'Reached for it: ' + hx.hands.map(i => byId(G, i).name).join(', ') + '.' : 'Nobody has reached for it.'] : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
     hl && row('devil', hl.name + (hl.rising ? ' is dead, but the Devil brings them back next round.' : ' earned the Devil\u2019s deal and will come back once.')),
-    m && row('messiah', c && c.kind === 'heir' ? byId(G, c.by).name + ' named ' + byId(G, c.target).name + ' the Son of God. ' + (byId(G, c.target).role === 'mafia' ? 'That is a mafia, so ' + byId(G, c.by).name + ' dies and you get the power when the round ends.' : 'The power passes when the round ends.') : stolen(G) ? m.name + (m.alive ? ' lost the power.' : ' is dead.') + ' The miracles are yours now' + (c && c.stolen ? ', and you chose ' + MIRACLES[c.kind].name + '.' : ': use them during a suspicion vote.') : c ? (c.kind === 'pass' ? m.name + ' let this round pass.' : m.name + (c.done ? ' performed ' : ' has chosen ') + MIRACLES[c.kind].name + '.')
+    m && row('messiah', c && c.kind === 'heir' ? byId(G, c.by).name + ' named an heir instead of a miracle this round.' : stolen(G) ? m.name + (m.alive ? ' lost the power.' : ' is dead.') + ' The miracles are yours now' + (c && c.stolen ? ', and you chose ' + MIRACLES[c.kind].name + '.' : ': use them during a suspicion vote.') : c ? (c.kind === 'pass' ? m.name + ' let this round pass.' : m.name + (c.done ? ' performed ' : ' has chosen ') + MIRACLES[c.kind].name + '.')
       : G.offer ? m.name + ' is choosing between ' + G.offer.map(k => MIRACLES[k].name).join(' and ') + '.' : m.name + ' chooses a miracle during the suspicion vote.'),
+    G.heir && !G.bearer && row('son', 'If ' + m.name + ' dies, the miracles go to ' + (byId(G, G.heir).role === 'mafia' ? 'you, because ' + byId(G, G.heir).name + ' is mafia.' : byId(G, G.heir).alive ? byId(G, G.heir).name + '.' : 'you, because ' + byId(G, G.heir).name + ' is dead.')),
     m && row('holy', left.length ? 'Still unused: ' + left.join(', ') + '.' : 'Every miracle has been used.'),
     G.holy && row('holy', G.holy === 'safe' ? 'Holy night: next night, nobody can die.' : 'Holy night: next night, nobody can be saved.'),
     w && row('pawn', byId(G, w.id).name + ' is the mafia\u2019s pawn and has followed ' + plural(w.obeyed, 'order') + ' of ' + PAWN.ordersToFree + '.')));
@@ -3688,10 +3683,10 @@ function playerScreen(V, pu, send, redraw) {
   const wears = V.wears ? pane('devil', 'The Devil owes you', h('p', {}, 'The next time you die, you come back a round later. Only you and the Devil know.'))
     : V.rising ? pane('devil', 'You will return', h('p', {}, 'The Devil brings you back when the next round starts. Tell no one.'))
     : V.byDeal ? pane('devil', 'You are back', h('p', {}, 'The Devil owes you nothing now. Next time, you stay dead.')) : null;
-  const pwr = V.power, power = !pwr ? null : pwr.is === 'son' ? me.alive && pane('son', 'You are the Son of God', h('p', {}, 'The Messiah chose you. Their miracles are yours now, and you keep your own role. Use them during the suspicion vote.'))
-    : pwr.is === 'passing' ? pane('son', 'You passed your power to ' + pwr.name, h('p', {}, 'You will learn if you chose well when the next round starts.'))
-    : pwr.is === 'gave' ? pane('son', pwr.name + ' carries your power', h('p', {}, 'You chose someone from the town. You have no miracles now.'))
-    : pane('devil', pwr.name + ' was the Messiah', h('p', {}, 'They tried to give you their power. It belongs to the Devil now, and they are dead.'));
+  const pwr = V.power, power = !pwr ? null : pwr.is === 'son' ? me.alive && pane('son', 'You are the Son of God', h('p', {}, 'The Messiah is dead, and they chose you. Their miracles are yours now, and you keep your own role. Use them during the suspicion vote.'))
+    : pwr.is === 'named' ? pane('son', 'Your heir is ' + pwr.name, h('p', {}, pwr.alive ? 'You keep your power while you live, and they don\u2019t know you chose them. If you die, they inherit it. But if they are mafia, the Devil does.' : 'They are dead. If you die, the Devil gets your power.'))
+    : pwr.is === 'gave' ? pane('son', pwr.name + ' carries your power', h('p', {}, 'You chose someone from the town. The Devil gets nothing while they live.'))
+    : pane('devil', pwr.name + ' was the Messiah', h('p', {}, 'They are dead, and they had named you their heir. Because you are mafia, the Devil has their miracles now.'));
   if (!me.alive) return [top, wears, power, V.stolen && pane('devil', 'The Devil has your miracles', h('p', {}, 'He can use the ones you left, and the table will think you are alive. Can you warn them?')),
     card('ghost', h('div', { class: 'window' }, glass('ghost'), h('div', {}, h('h1', {}, 'You\u2019re a ghost'), h('p', {}, 'Stay silent in the room. Whisper here instead.'))), h('p', {}),
       V.whisper ? h('p', { class: 'sent' }, 'To ' + V.players.find(p => p.id === V.whisper.to).name + ': \u201c' + V.whisper.text + '\u201d ' + (V.players.length >= 9 ? 'Two whispers' : 'One whisper') + ' will get through when this round ends, unless there is a S\u00e9ance. Then they all do.')
@@ -3715,10 +3710,10 @@ function playerScreen(V, pu, send, redraw) {
     mi && !(mi.choice && mi.choice.kind === 'heir') && card('omen', h('h2', {}, 'Your miracle'), !mi.choice && h('p', {}, 'Choose one, or none. Everyone sees what happens, but not who did it. Each works once per game.'),
       mi.choice ? h('p', {}, mi.choice.kind === 'pass' ? 'You let this round pass.' : MIRACLES[mi.choice.kind].name + ' happens when the vote closes.')
         : [h('div', { class: 'stack' }, mi.offer.map(k => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pu.mk === k), onclick: () => { pu.mk = k; pu.mt = null; redraw(); } }, glass(k), h('span', {}, h('b', {}, MIRACLES[k].name), MIRACLES[k].desc)))),
-          mi.heir && h('div', { class: 'stack' }, h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pu.mk === 'heir'), onclick: () => { pu.mk = 'heir'; pu.mt = null; redraw(); } }, glass('son'), h('span', {}, h('b', {}, 'Son of God'), 'Think you are about to die? Pass your power to someone. If they are mafia, you die and the Devil gets it. Once per game.'))),
-          pu.mk === 'heir' && [h('h3', {}, 'Who carries your power?'), people(others, pu.mt, id => { pu.mt = id; redraw(); })],
+          mi.heir && h('div', { class: 'stack' }, h('button', { type: 'button', class: 'chip', 'aria-pressed': String(pu.mk === 'heir'), onclick: () => { pu.mk = 'heir'; pu.mt = null; redraw(); } }, glass('son'), h('span', {}, h('b', {}, 'Son of God'), 'Name an heir, in case you die. Your power passes to them, unless they are mafia. Then the Devil gets it. Once per game, instead of a miracle.'))),
+          pu.mk === 'heir' && [h('h3', {}, 'Who inherits your power?'), people(others, pu.mt, id => { pu.mt = id; redraw(); })],
           pu.mk === 'resurrection' && [h('h3', {}, 'Who comes back?'), people(dead, pu.mt, id => { pu.mt = id; redraw(); })],
-          (mi.offer.length > 0 || mi.heir) && btn(pu.mk === 'heir' ? 'Pass on my power' : 'Perform miracle', 'primary', () => send({ t: 'miracle', kind: pu.mk, target: pu.mt }), { disabled: !pu.mk || (/resurrection|heir/.test(pu.mk) && !pu.mt) }),
+          (mi.offer.length > 0 || mi.heir) && btn(pu.mk === 'heir' ? 'Name my heir' : 'Perform miracle', 'primary', () => send({ t: 'miracle', kind: pu.mk, target: pu.mt }), { disabled: !pu.mk || (/resurrection|heir/.test(pu.mk) && !pu.mt) }),
           btn('Not this round', 'text', () => send({ t: 'miracle', kind: 'pass' }))]),
     pu.role && V.file && card('', h('h2', {}, icon('detective'), 'Your case file'), h('p', {}, 'At least one of these people is mafia. You don\u2019t know which. This list never lies, but a name cleared by a Vision might.'),
       h('ul', {}, V.file.map(f => h('li', { class: f.alive && !f.cleared ? '' : 'dead' }, h('span', { class: 'nm' }, f.name), f.cleared ? h('small', {}, 'cleared by the Vision') : !f.alive && h('small', {}, 'dead')))), h('p', { class: 'hint' }, 'Your suspicion vote counts twice. Nobody else sees that.')),
