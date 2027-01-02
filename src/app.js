@@ -448,9 +448,7 @@ function drawControls() {
     (G.round === 1 || canOffer(G) || offering()) && step('offer', false, 'The Devil\u2019s deal',
       G.round === 1 ? h('p', { class: 'hint' }, 'Unlocks in round 2. You can offer it once, at the start of round 2 or 3.')
         : offering() ? h('p', {}, 'The offer is on every phone. It closes in ', secondsLeft(G.deal.until), ' seconds.')
-        : [h('p', {}, 'You can offer it once, any time before this round\u2019s suspicion vote. ' + (G.round === DEAL.rounds[1] ? 'This is your last chance.' : 'Or keep it for round 3, if 5 people are still alive.')),
-          ui.explain && [h('p', { class: 'hint' }, 'Read this aloud. Explaining the rules is allowed.'), h('p', { class: 'say' }, DEAL_SAY)],
-          btn(ui.explain ? 'Hide the explanation' : 'Explain it first', '', () => { ui.explain = !ui.explain; drawHost(); }),
+        : [h('p', {}, 'You can offer it once, any time before this round\u2019s suspicion vote. ' + (G.round === DEAL.rounds[1] ? 'This is your last chance.' : 'Or keep it for round 3, if 5 people are still alive.') + ' Phones get 15 seconds from the moment you tap, so explain it first if you need to.'),
           btn('Offer the deal', 'danger', offerDeal)]),
     step('vote', asked > 0 && !G.open, 'Suspicion vote',
       G.open ? [h('p', {}, voted + ' of ' + A.length + ' have voted.' + (voted === A.length ? (stolen(G) ? ' The table is waiting for you.' : ' The Messiah is deciding.') : ' Waiting for ' + A.filter(p => !G.open.votes[p.id]).map(p => p.name).join(', ') + '.')), drawStolen(), btn('Close the vote', '', () => { endBallot(G); sync(); })]

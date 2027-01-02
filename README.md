@@ -35,7 +35,7 @@ The detective has a private case file: 3 names with up to 7 players, 4 with 8 to
 
 Whoever holds the tablet plays the Devil. He has bet God that humans will destroy each other. He sees every secret, but the bet doesn't let him speak or act directly: beyond calling the night and asking for votes, he stays silent and works through the game's temptations, threats and lies. He must be truthful with the detective at night and when he reports to the game. His warnings are sometimes true and sometimes lies, but whatever a miracle reveals is always true.
 
-Once per game, at the start of round 2 or 3, he can offer every phone a deal for 15 seconds: come back to life once. He picks the moment, before that round's suspicion vote, and the tablet has a short explanation he can read out first.
+Once per game, at the start of round 2 or 3, he can offer every phone a deal for 15 seconds: come back to life once. He picks the moment, before that round's suspicion vote, and the rulebook has a short explanation he can read out first.
 
 - **The first townsperson to tap** gets it and owes a task, which appears after a suspicion vote in that round or the next. The Devil reports whether they did it. If not, they die.
 - **If no townsperson taps in time,** the first mafia who tapped gets it, or a random one if none did. They owe no task.
