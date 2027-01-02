@@ -64,9 +64,9 @@ const BOOK = [
     'Once per game, instead of a miracle, the Messiah can name someone alive as their heir. Nothing changes while the Messiah lives. They keep their power, and nobody is told, not even the heir. If the Messiah dies:',
     { items: [['The heir is from the town:', 'they become the Son of God. They keep their own role and gain the miracles.'], ['The heir is mafia, or already dead:', 'the Devil gets the miracles.']] }] },
   { id: 'deal', art: 'devil', title: 'The Devil\u2019s deal', body: [
-    'In round 2, if at least 5 people are alive, every phone is offered one deal: come back from the dead once. You have about 15 seconds.',
+    'Once per game, at the start of round 2 or 3, the Devil can offer every phone a deal: come back from the dead once. At least 5 people must be alive. You have about 15 seconds.',
     { items: [['The first villager to tap gets it,', 'even if a mafia was faster. Anyone in the town counts as a villager here, except the Messiah.'],
-      ['They owe a task.', 'After a suspicion vote in round 2 or 3, their phone tells them to do something at the table. Do it, and the Devil owes them a return. Refuse, and they die.'],
+      ['They owe a task.', 'After a suspicion vote that round or the next, their phone tells them to do something at the table. Do it, and the Devil owes them a return. Refuse, and they die.'],
       ['If they die without doing it,', 'the deal and the debt pass to the next villager who tapped, then the one after. Up to three are remembered.'],
       ['If no villager taps, or none is left,', 'the fastest mafia gets it with no task. If no mafia tapped, a random one does.'],
       ['The Messiah can\u2019t take it.', 'The mafia\u2019s pawn isn\u2019t offered it.'],
@@ -93,17 +93,20 @@ const DEVIL_BOOK = { id: 'running', art: 'devil', title: 'Running the game', bod
   'You are the Devil. You have bet God that humans will destroy each other, and you want your mafia to win. You see everything on your tablet and tell the game what happened at the table. Keep the page open and the screen out of sight.',
   { steps: [['Assign the roles', 'yourself, then tap Send roles to phones. Let everyone read theirs in private.'],
     ['Run the night out loud,', 'then record what happened. Call every role each night, even if that person is dead, so nobody can tell who is gone.'],
+    ['Offer your deal', 'in round 2 or 3, before the suspicion vote. Explain it first if you need to. You only get to offer it once, and you can choose not to.'],
     ['Open the suspicion vote.', 'It closes when everyone has voted and the Messiah has decided.'],
     ['Watch the debate.', 'If someone owes the Devil a task or the mafia an order, you\u2019ll see it. Tap whether they did it. The game decides what happens next.'],
     ['Count the hands', 'and eliminate whoever the table chose.'],
     ['Tap Next round.', 'Scores change, whispers arrive, and debts to you are settled.']] },
-  { items: [['You can\u2019t speak.', 'That was the deal with God. Call the night, ask for votes, and say nothing else: no hints, no arguing, no taking sides.'],
+  { items: [['You can\u2019t speak.', 'That was the deal with God. Call the night, ask for votes, explain the rules, and say nothing else: no hints, no arguing, no taking sides.'],
     ['You work through the game.', 'The temptations, threats, false warnings and stolen miracles do your talking.'],
     ['You can\u2019t cheat.', 'Nod truthfully to the detective, and tell the game what really happened.'],
     ['Empty threats:', 'the game sometimes sends a demand to someone who never took the deal. Nothing happens if they refuse. Don\u2019t give it away.'],
     ['False warnings:', 'some of the private messages between rounds are lies too. Your tablet tells you which.'],
     ['If someone reveals a deal:', 'let it be. Nobody can prove it.'],
     ['Made a mistake?', 'Tap Undo last step.']] }] };
+// Read aloud before offering the deal, if the table needs it
+const DEAL_SAY = '\u201cThe Devil will offer you all a deal. You have 15 seconds to take it. Take it, and you come back from the dead once. But you will owe him a task at this table, and if you refuse it, you die. Only one person gets the deal. The first villager to tap comes first. If that person dies without paying, it passes to whoever tapped next. If no villager wants it, a mafia gets it for free. Nobody will be told who has it.\u201d';
 // What to say at night. Each role is called even when it's gone.
 const NIGHT = [
   ['mafia', '\u201cEveryone, close your eyes. Mafia, open yours and choose a victim. Mafia, close your eyes.\u201d'],

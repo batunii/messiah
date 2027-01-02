@@ -72,7 +72,7 @@ function play(g, s, trust) {
     ghosts.forEach(p => { p.whisper = { to: pick(al()).id, text: 'boo' }; p.bet = pick(al()).id; });
     const r = g.round, worn = g.players.filter(p => p.deal).length, seance = g.active && g.active.kind === 'seance', nx = E.nextRound(g);
     s.refused += nx.fallen.filter(p => p.how === 'refused an order').length; s.broke = (s.broke || 0) + nx.fallen.filter(p => /deal/.test(p.how)).length;
-    if (nx.deal) {   // brave townspeople and mafia race for it; sometimes nobody moves
+    if (!process.env.WHEN ? E.canOffer(g) && (g.round === 3 || R() < .5) : g.round === +process.env.WHEN && E.canOffer(g)) { assert(E.openDeal(g));   // brave townspeople and mafia race for it; sometimes nobody moves
       al().filter(p => E.hasPower(g, p) || p.role === 'mafia').forEach(p => { if (R() < .5) E.reachDeal(g, p.id); });
       const t = al().filter(p => !E.hasPower(g, p) && p.role !== 'mafia' && !(E.livePawn(g) && g.pawn.id === p.id)), bold = R() < +(process.env.BRAVE || .7) && t.length;
       if (bold) for (const q of E.shuffle(t).slice(0, 1 + Math.floor(R() * 3))) assert(E.reachDeal(g, q.id));

@@ -128,7 +128,7 @@ function startHost(saved) {
   keepAwake(); drawHost(); if (!G.practice) openHostPeer(0);
   clearInterval(askTimer);
   askTimer = setInterval(() => {
-    if (!G || G.phase !== 'play' || !G.askEvery || G.open || ui.mode) return;
+    if (!G || G.phase !== 'play' || !G.askEvery || G.open || ui.mode || offering()) return;
     if (Date.now() - (G.lastAsk || 0) >= G.askEvery * 60000) ask();
   }, 5000);
 }
@@ -240,6 +240,7 @@ const remember = () => { undo = JSON.stringify(G); };
 function undoLast() {
   const f = G.flashes; G = JSON.parse(undo); G.flashes = f; undo = null; ui.mode = null; hideFlash(); G.flash = null; sync();
 }
+const offering = () => G.deal && G.deal.state === 'open';
 function ask() { G.lastAsk = Date.now(); openBallot(G); sync(); }
 
 function pickRow(label, key, list, none) {
@@ -295,8 +296,12 @@ function voteOut(id) {
 }
 function goNext() {
   remember(); const r = nextRound(G); G.lastAsk = Date.now();
-  if (r.deal) G.deal.until = Date.now() + (DEAL.seconds + 4) * 1000;   // 4 seconds for the flash
-  roomFlash([r.fallen.length && r.fallen.map(p => p.name).join(' and ') + (r.fallen.length > 1 ? ' have died.' : ' has died.'), r.deal && 'The Devil has an offer. Look at your phones.', 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.deal ? 'devil' : r.fallen.length ? 'ghost' : 'devil');
+  roomFlash([r.fallen.length && r.fallen.map(p => p.name).join(' and ') + (r.fallen.length > 1 ? ' have died.' : ' has died.'), 'Round ' + G.round + ' begins. Scores have changed.'].filter(Boolean).join(' '), r.fallen.length ? 'ghost' : 'devil');
+}
+function offerDeal() {
+  remember(); if (!openDeal(G)) return;
+  G.deal.until = Date.now() + (DEAL.seconds + 4) * 1000;   // 4 seconds for the flash
+  roomFlash('The Devil has an offer. Look at your phones.', 'devil');
 }
 // The step the Devil should do now
 function stepNow() {
@@ -308,6 +313,7 @@ function stepNow() {
 function playStep() {
   const s = stepNow();
   if (s === 'night') recordNight(botNight(G));
+  else if (s === 'vote' && canOffer(G) && (G.round === DEAL.rounds[1] || Math.random() < .6)) offerDeal();
   else if (s === 'vote') { if (!G.open) { ui.autoSteal = true; ask(); } }
   else if (s === 'out') { const id = botHands(G); if (owes(id)) G.deal.done = Math.random() < .75; voteOut(id); }
   else if (s === 'deal') { G.deal.done = Math.random() < .75; saveHost(); drawHost(); }
@@ -369,6 +375,7 @@ function drawSecrets() {
   return h('section', { class: 'card' }, h('h2', {}, 'Only you know'), h('div', { class: 'facts' },
     det && G.file && row('detective', det.name + '\u2019s case file: ', G.file.map((id, i) => [i ? ', ' : '', h('span', { class: byId(G, id).role === 'mafia' ? 'role mafia' : byId(G, id).alive ? '' : 'dead' }, byId(G, id).name + ((G.cleared || []).includes(id) ? ' (cleared)' : ''))]), '.'),
     hx && hx.state !== 'own' && row('devil', hx.state === 'open' ? ['The deal closes in ', secondsLeft(hx.until), ' seconds. ', hx.hands.length ? 'Reached for it: ' + hx.hands.map(i => byId(G, i).name).join(', ') + '.' : 'Nobody has reached for it.'] : !byId(G, hx.by).alive ? byId(G, hx.by).name + ' died before finishing the deal.' : hx.state === 'task' ? byId(G, hx.by).name + ' must do the Devil\u2019s task or die.' : byId(G, hx.by).name + ' took the Devil\u2019s deal. Their task comes in round ' + Math.max(hx.due, G.round) + '.'),
+    hx && hx.line && row('devil', 'If they die owing it, next in line: ' + (hx.line.map(i => byId(G, i)).filter(p => p.alive).map(p => p.name).join(', then ') || 'a mafia') + '.'),
     hl && row('devil', hl.name + (hl.rising ? ' is dead, but the Devil brings them back after the next suspicion vote. It will look like a Resurrection.' : ' earned the Devil\u2019s deal and will come back once.')),
     m && row('messiah', c && c.kind === 'heir' ? byId(G, c.by).name + ' named an heir instead of a miracle this round.' : stolen(G) ? m.name + (m.alive ? ' lost the power.' : ' is dead.') + ' The miracles are yours now' + (c && c.stolen ? ', and you chose ' + did(c) + '.' : ': use them during a suspicion vote.') : c ? (m.name + (c.done ? ' chose ' : ' has chosen ') + did(c) + '.')
       : G.offer ? m.name + ' is choosing between ' + (G.offer.map(k => MIRACLES[k].name).join(' and ') || 'nothing new') + (possible(G, 'resurrection') ? ', and may raise the dead too.' : '.') : m.name + ' chooses a miracle during the suspicion vote.'),
@@ -438,9 +445,16 @@ function drawControls() {
     G.active && h('div', { class: 'window' }, glass(G.active.kind), h('div', {}, h('h2', {}, MIRACLES[G.active.kind].name), h('p', {}, G.active.text))), G.active && h('p', {}),
     step('night', !!G.night, 'Night',
       G.night ? h('p', {}, last('mafia').text, ' ', h('small', {}, last('mafia').more)) : [h('p', {}, 'Wake each role in turn. The words to say are on the next screen.'), btn('Record the night', hot('night'), () => { ui.mode = 'night'; ui.n = {}; drawHost(); })]),
+    (G.round === 1 || canOffer(G) || offering()) && step('offer', false, 'The Devil\u2019s deal',
+      G.round === 1 ? h('p', { class: 'hint' }, 'Unlocks in round 2. You can offer it once, at the start of round 2 or 3.')
+        : offering() ? h('p', {}, 'The offer is on every phone. It closes in ', secondsLeft(G.deal.until), ' seconds.')
+        : [h('p', {}, 'You can offer it once, any time before this round\u2019s suspicion vote. ' + (G.round === DEAL.rounds[1] ? 'This is your last chance.' : 'Or keep it for round 3, if 5 people are still alive.')),
+          ui.explain && [h('p', { class: 'hint' }, 'Read this aloud. Explaining the rules is allowed.'), h('p', { class: 'say' }, DEAL_SAY)],
+          btn(ui.explain ? 'Hide the explanation' : 'Explain it first', '', () => { ui.explain = !ui.explain; drawHost(); }),
+          btn('Offer the deal', 'danger', offerDeal)]),
     step('vote', asked > 0 && !G.open, 'Suspicion vote',
       G.open ? [h('p', {}, voted + ' of ' + A.length + ' have voted.' + (voted === A.length ? (stolen(G) ? ' The table is waiting for you.' : ' The Messiah is deciding.') : ' Waiting for ' + A.filter(p => !G.open.votes[p.id]).map(p => p.name).join(', ') + '.')), drawStolen(), btn('Close the vote', '', () => { endBallot(G); sync(); })]
-        : [h('p', {}, asked ? 'You can ask again during the debate. Points are averaged.' : 'Every phone asks who the mafia is. It changes scores and lets the Messiah act, but throws nobody out.'), asked > 0 && h('p', {}, last('vote').text.replace('Suspicion vote: ', 'Named most: ')), btn(asked ? 'Ask everyone again' : 'Ask everyone who the mafia is', hot('vote'), ask)],
+        : [h('p', {}, asked ? 'You can ask again during the debate. Points are averaged.' : 'Every phone asks who the mafia is. It changes scores and lets the Messiah act, but throws nobody out.'), asked > 0 && h('p', {}, last('vote').text.replace('Suspicion vote: ', 'Named most: ')), btn(asked ? 'Ask everyone again' : 'Ask everyone who the mafia is', hot('vote'), ask, { disabled: !!offering() })],
       h('div', { class: 'chips tiny' }, h('span', {}, 'Ask automatically'), [[0, 'Off'], [3, '3 min'], [5, '5 min'], [10, '10 min']].map(([m, l]) =>
         h('button', { type: 'button', class: 'chip', 'aria-pressed': String(G.askEvery === m), onclick: () => { G.askEvery = m; G.lastAsk = Date.now(); saveHost(); drawHost(); } }, l)))),
     d && d.alive && x.state === 'task' && step('deal', x.done !== null, 'Deal with the Devil: ' + d.name,
@@ -588,7 +602,7 @@ function playerScreen(V, pu, send, redraw) {
     : hx.is === 'gone' ? pane('devil', 'The deal is taken', h('p', {}, 'Someone at this table will come back once when they die. If they\u2019re a villager, they owe the Devil a task. If they\u2019re mafia, they owe him nothing.'))
     : hx.is === 'messiah' ? pane('messiah', 'You are the Messiah', h('p', {}, 'You can\u2019t take the Devil\u2019s deal. Someone else still can.'))
     : hx.is === 'waiting' ? pane('devil', 'You reached for it', h('p', {}, 'The Devil decides who gets it. He answers in ', secondsLeft(pu.until), ' seconds.'))
-    : hx.is === 'holder' ? pane('devil', hx.passed ? 'The deal is yours now' : 'You made the deal', h('p', {}, hx.passed ? 'You tapped too, and whoever was ahead of you died owing the Devil. Your task will appear here after the next suspicion vote. Do it, and he brings you back once. Refuse, and you die.' : 'Your task will appear here after a suspicion vote, in round 2 or 3. Do it, and the Devil brings you back once. Refuse, and you die. You can tell people or lie about it, but never show your screen.'))
+    : hx.is === 'holder' ? pane('devil', hx.passed ? 'The deal is yours now' : 'You made the deal', h('p', {}, hx.passed ? 'You tapped too, and whoever was ahead of you died owing the Devil. Your task will appear here after the next suspicion vote. Do it, and he brings you back once. Refuse, and you die.' : 'Your task will appear here after a suspicion vote, this round or next. Do it, and the Devil brings you back once. Refuse, and you die. You can tell people or lie about it, but never show your screen.'))
     : hx.is === 'task' ? demand(hx.text)
     : card('omen', h('div', { class: 'window' }, glass('devil'), h('div', {}, h('h2', {}, 'Make a deal with the Devil?'), h('p', {}, 'Die, and I bring you back once. All I ask is one small task at the table. Refuse it, and you die.'))), h('p', {}),
       h('p', {}, h('b', {}, 'If no villager takes it in time, my mafia get it for nothing.'), ' The first to tap gets it. If they die owing me, it passes to whoever tapped next.'),

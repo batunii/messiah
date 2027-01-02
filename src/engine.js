@@ -191,7 +191,7 @@ function performMiracle(g, rnd) {
 }
 
 // ---------- The deal with the devil: offered to everyone, first to accept takes it, and owes a task ----------
-const DEAL = { minAlive: 5, round: 2, defendChance: 0.4, seconds: 15, line: 3 };
+const DEAL = { minAlive: 5, rounds: [2, 3], defendChance: 0.4, seconds: 15, line: 3 };
 const TASKS = [   // # is the least suspected other player
   'Say out loud that you are the Messiah.',
   'Say you are the detective, and that # is mafia.',
@@ -204,8 +204,10 @@ const TASKS = [   // # is the least suspected other player
 ];
 // The Devil also makes empty threats to someone who never took the deal. Nothing happens if they refuse.
 const BLUFFS = ['Admit you made a deal with the Devil.', 'Say out loud that you are the Messiah.', 'Say \u201cI won\u2019t vote this round\u201d, and keep your hand down.', 'Tell everyone your real role.'];
+// The Devil chooses the moment: once per game, in round 2 or 3, before that round's first suspicion vote
+const canOffer = g => g.phase !== 'over' && !g.deal && !g.dealUsed && DEAL.rounds.includes(g.round) && !g.open && !g.ballots.length && alive(g).length >= DEAL.minAlive;
 function openDeal(g) {
-  if (g.deal || g.dealUsed || g.round !== DEAL.round || alive(g).length < DEAL.minAlive) return false;
+  if (!canOffer(g)) return false;
   g.deal = { state: 'open', hands: [] }; g.dealUsed = true;
   note(g, 'devil', 'The Devil offered everyone a deal.');
   return true;
@@ -469,7 +471,7 @@ function nextRound(g, rnd = Math.random) {
   const fallen = [settleDeal(g), settlePawn(g)].filter(Boolean);
   g.round++;
   newRound(g);
-  return { fallen, deal: openDeal(g) };
+  return { fallen };
 }
 
 // Exactly what one phone is allowed to know. Never includes that player's own score.
@@ -519,4 +521,4 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { clash, passDeal, inGame, possible, clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { canOffer, clash, passDeal, inGame, possible, clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
