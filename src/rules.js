@@ -5,6 +5,8 @@ const LINEUPS = {   // tested in thousands of simulated games
   11: { mafia: 3, messiah: 1, detective: 1, doctor: 1, villager: 5 }, 12: { mafia: 3, messiah: 1, detective: 1, doctor: 1, villager: 6 },
   13: { mafia: 4, messiah: 1, detective: 1, doctor: 1, worker: 1, villager: 5 }
 };
+// Mafia are about 30% of the table at 7, 10 and 13, and 22 to 27% at the other sizes
+const WORKER_WHY = 'The sex worker plays at 7, 10 and 13, where the mafia are strongest for the size of the table. At other sizes the town would get too strong, so a villager takes that seat.';
 const lineupText = n => LINEUPS[n] && Object.entries(LINEUPS[n]).map(([k, c]) => c === 1 ? ROLES[k].name.toLowerCase().replace('messiah', 'Messiah') : c + ' ' + (k === 'villager' ? 'villagers' : k)).join(', ');
 // Under each role's description: how you win, then what people ask next
 const ROLE_MORE = {

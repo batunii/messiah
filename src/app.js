@@ -135,7 +135,7 @@ function startHost(saved) {
 function startPractice() {
   const g = freshGame('PLAY');
   g.practice = true;
-  shuffle(['mafia', 'mafia', 'messiah', 'doctor', 'detective', 'worker', 'villager', 'villager']).forEach(r => addBot(g, r));
+  shuffle(Object.entries(LINEUPS[8]).flatMap(([r, n]) => Array(n).fill(r))).forEach(r => addBot(g, r));
   startHost(g); saveHost();
 }
 // The offer closes by itself, and seconds tick on every screen that shows them
@@ -334,7 +334,7 @@ function drawLobby() {
     h('section', { class: 'card' },
       h('h2', {}, 'Assign roles ', h('small', {}, plural(n, 'player'))),
       !n ? h('p', {}, 'Players appear here as they join. Then tap a role for each one. They see it only when you send the roles.') : h('p', {}, 'Tap a role for each player. They see it only when you send the roles.'),
-      n > 0 && h('p', { class: 'tip' }, LINEUPS[n] ? [h('b', {}, 'A fair mix for ' + n + ': '), lineupText(n) + '.'] : n < 7 ? 'Best with 7 or more. Smaller games often end in the first round.' : 'For more than 13, use about one mafia for every three or four players.'),
+      n > 0 && h('p', { class: 'tip' }, LINEUPS[n] ? [h('b', {}, 'A fair mix for ' + n + ': '), lineupText(n) + '. ' + WORKER_WHY] : n < 7 ? 'Best with 7 or more. Smaller games often end in the first round.' : 'For more than 13, use about one mafia for every three or four players.'),
       G.players.map(p => h('div', { class: 'assign' },
         h('div', { class: 'who' }, icon(p.role || 'pawn'), h('b', {}, p.name), p.bot ? h('small', {}, 'bot') : !online(p) && h('small', {}, 'offline'),
           h('button', { type: 'button', class: 'x', 'aria-label': 'Remove ' + p.name, onclick: () => { const c = conns.get(p.id); if (c) { c.send({ t: 'no', why: 'The Devil removed you from the room.' }); conns.delete(p.id); } G.players = G.players.filter(x => x !== p); sync(); } }, '\u00d7')),
