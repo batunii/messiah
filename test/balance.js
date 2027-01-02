@@ -54,11 +54,12 @@ function play(g, s, trust) {
     }
     if (w) break;
     let sus = null;
-    if (E.dealPending(g)) { s.task = (s.task || 0) + 1; g.deal.done = R() < .8; if (g.deal.done && g.deal.warn) sus = g.deal.warn; }
+    if (E.canTask(g) && (E.mustTask(g) || R() < .5)) { const ev = R() < +(process.env.EVERY || .5); assert(E.giveTask(g, E.anyTask(g, ev), ev)); }
+    if (E.dealPending(g)) { s.task = (s.task || 0) + 1; g.deal.done = R() < (g.deal.every ? .9 : .8); if (g.deal.done && g.deal.warn) sus = g.deal.warn; }
     let forced = null;
     if (E.livePawn(g)) {
       const t = pick(al().filter(p => p.role !== 'mafia' && p.id !== g.pawn.id));
-      if (t) { assert(E.giveOrder(g, al().find(p => p.role === 'mafia').id, 'vote ' + t.name)); assert(E.orderPending(g)); g.pawn.followed = R() < .75; if (g.pawn.followed) forced = t.id; s.orders++; }
+      if (t) { assert(E.giveOrder(g, al().find(p => p.role === 'mafia').id, 'vote', t.id)); assert(E.orderPending(g)); g.pawn.followed = R() < .75; if (g.pawn.followed) forced = t.id; s.orders++; }
     }
     if (process.env.FILE !== '0' && has('detective')) { const f = g.file.map(x => E.byId(g, x)); assert((f.length >= 2 || g.raised) && !f.includes(has('detective'))); }
     const c = {}; if (forced) c[forced] = 1; if (sus) c[sus] = -2; g.ballots.forEach(b => Object.entries(b.votes).forEach(([a, v]) => c[v] = (c[v] || 0) + (process.env.FILE !== '0' && E.byId(g, a).role === 'detective' ? 2 : 1)));

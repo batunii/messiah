@@ -30,13 +30,13 @@ await ph.Gus.waitForSelector('#flash.show');await ph.Gus.waitForTimeout(450);awa
 await ph.Finn.waitForSelector('text=You came back as a pawn');
 for(const n of ['Cara','Dev','Eve','Gus'])assert(!/pawn/i.test(await ph[n].evaluate(()=>JSON.stringify(V))),n+' knows about the pawn');
 assert(!(await ph.Finn.evaluate(()=>JSON.stringify(V))).includes('mafia'));
-await ph.Ben.getByRole('button',{name:'Gus',exact:true}).click();await press(ph.Ben,'Defend Gus out loud.');await ph.Ben.screenshot({path:'test/m3.png',fullPage:true});await press(ph.Ben,'Send order');
-await ph.Finn.waitForSelector('text=Defend Gus out loud.');await ph.Finn.screenshot({path:'test/m4.png',fullPage:true});
+await press(ph.Ben,'Defend');await ph.Ben.getByRole('button',{name:'Gus',exact:true}).click();await ph.Ben.screenshot({path:'test/m3.png',fullPage:true});await press(ph.Ben,'Send order');
+await ph.Finn.waitForSelector('text=Defend Gus, out loud.');await ph.Finn.screenshot({path:'test/m4.png',fullPage:true});
 await god.waitForSelector('text=Did they follow this order');assert(await god.getByRole('button',{name:'Next round'}).isDisabled());
 await press(god,'Followed');await god.screenshot({path:'test/m5.png',fullPage:true});await press(god,'Next round');await clear();
-assert.equal(await god.evaluate(()=>G.pawn.obeyed),1);
+assert.equal(await god.evaluate(()=>G.pawn.rounds),1);
 await vote(['blood','holy']);await ph.Eve.locator('.stack .chip',{hasText:'Blood moon'}).click();await press(ph.Eve,'Perform miracle');await clear();
-await ph.Asha.getByRole('button',{name:'Dev',exact:true}).click();await press(ph.Asha,'Accuse Dev of being mafia.');await press(ph.Asha,'Send order');await god.waitForSelector('text=Did they follow this order');
+assert.equal(await god.evaluate(()=>giveOrder(G,byId(G,G.pawn.id).id,'accuse',G.players[0].id)||giveOrder(G,G.players.find(p=>p.role==='mafia'&&p.alive).id,'sing',G.players[0].id)),false,'only mafia, only the three orders');await press(ph.Asha,'Accuse');await ph.Asha.getByRole('button',{name:'Dev',exact:true}).click();await press(ph.Asha,'Send order');await god.waitForSelector('text=Did they follow this order');
 await out('Dev');await out('Gus','Eliminate a second person');assert.equal(await god.getByRole('button',{name:/^Eliminate/}).count(),0);
 await press(god,'Not followed');await press(god,'Next round');await ph.Cara.waitForSelector('#flash.show');
 assert.equal(await god.evaluate(()=>[byName('Finn').alive,G.pawn,G.phase].join()+'',await god.evaluate(()=>{window.byName=n=>G.players.find(p=>p.name===n)})),'false,,over');

@@ -21,7 +21,7 @@ The Messiah is on the town's side. Once a round, during the suspicion vote, they
 - **Holy night:** next night, either nobody can die or nobody can be saved.
 - **Séance:** every ghost whisper sent this round gets through.
 
-A pawn keeps their own side but gets orders from the mafia. The Devil tells the game whether each order was followed. Refuse and the pawn dies again; follow two and they're free.
+A pawn keeps their own side but gets orders from the mafia. The Devil tells the game whether each order was followed. Refuse and the pawn dies again; after two rounds they're free. The mafia can only order them to accuse, defend or vote out someone, once a round.
 
 **If the Messiah dies without an heir from the town,** the Devil steals the miracles that are left and picks one each round. They look the same to the table but always do harm: Resurrection always makes a pawn and never raises the Messiah, Vision names three innocents, Holy night means nobody can be saved, and Séance adds a lie in each ghost's voice. Blood moon is unchanged, but the Devil picks the moment.
 
@@ -37,7 +37,7 @@ Whoever holds the tablet plays the Devil. He has bet God that humans will destro
 
 Once per game, at the start of round 2 or 3, he can offer every phone a deal for 15 seconds: come back to life once. He picks the moment, before that round's suspicion vote, and the rulebook has a short explanation he can read out first.
 
-- **The first townsperson to tap** gets it and owes a task, which appears after a suspicion vote in that round or the next. The Devil reports whether they did it. If not, they die.
+- **The first townsperson to tap** gets it and owes a task, which appears after a suspicion vote in that round or the next. The Devil writes the task himself, or picks an idea from a list, and reports whether they did it. It can be a one-off, or a secret task they repeat every round and may never explain. Someone keeping up a repeated task comes back if they're killed. If not, they die.
 - **If no townsperson taps in time,** the first mafia who tapped gets it, or a random one if none did. They owe no task.
 - **The Messiah** can tap, but is privately told it isn't for them.
 
@@ -47,7 +47,7 @@ Someone who returns through the deal comes back when the suspicion vote closes, 
 
 Taps stay hidden until the time is up. Otherwise the timing would give away which side has the deal, and so the side of anyone who comes back.
 
-Phones only ever say that the deal is taken. The Devil also sends one empty threat that looks exactly like a real task. Tasks and threats are in `TASKS` and `BLUFFS` in `src/engine.js`.
+Phones only ever say that the deal is taken. The Devil also sends one empty threat that looks exactly like a real task. Task ideas and threats are in `TASKS` and `BLUFFS` in `src/engine.js`.
 
 ## Trying it alone
 

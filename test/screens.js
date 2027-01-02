@@ -38,7 +38,7 @@ await p.evaluate(()=>{const f=n=>G.players.find(q=>q.name===n).id;recordNight({k
 await phone('Hana');await snap('phone-vote');await p.locator('.vote .chip').first().click();await press(p,'Lock in vote');await p.waitForSelector('text=Your vote is in');
 await phone('Gus');await snap('phone-ghost');await p.locator('.ghost .big .chip').first().click();await p.fill('#w','Bring me back');await press(p,'Send whisper');await p.waitForSelector('.sent');
 await phone('Cara');await p.locator('.stack .chip',{hasText:'Holy night'}).click();await p.locator('.stack .chip',{hasText:'Resurrection'}).click();await p.locator('.omen .big .chip').first().click();await snap('phone-miracle');await press(p,'Perform miracle');
-await p.evaluate(()=>{endBallot(G);sync();hideFlash()});await hide(p);await phone('Asha');await p.locator('.device .big .chip').first().click();await p.locator('.device .chips:not(.big) .chip').first().click();await snap('phone-order');await press(p,'Send order');
+await p.evaluate(()=>{endBallot(G);sync();hideFlash()});await hide(p);await phone('Asha');await p.locator('.device').getByRole('button',{name:'Accuse',exact:true}).click();await p.locator('.device .big .chip').first().click();await snap('phone-order');await press(p,'Send order');
 await phone('Gus');await p.waitForSelector('text=Your order');await snap('phone-pawn');
 await p.evaluate(()=>{ui.phone=ui.mine=null;ui.seat=G.players[6].id;drawHost();coverScreen()});await p.waitForTimeout(400);await shot(p,'cover',false);await hide(p);
 // The rulebook: opens anywhere, every section fits, and it closes by itself when something happens

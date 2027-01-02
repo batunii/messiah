@@ -12,7 +12,8 @@ const ROLES = {
   villager:  { name: 'Villager',   desc: 'You have no night power. Debate, read the scores and vote out the mafia. Protect the Messiah: if they die, the Devil can steal their miracles.' }
 };
 // Each miracle works once per game. PAWN: how a resurrected townsperson can come back.
-const PAWN = { chance: 0.5, ordersToFree: 2 };
+const PAWN = { chance: 0.5, rounds: 2 };
+const ORDERS = { accuse: ['Accuse', 'Accuse # of being mafia, out loud.'], defend: ['Defend', 'Defend #, out loud.'], vote: ['Vote out', 'Raise your hand to vote # out.'] };
 const MIRACLES = {
   resurrection: { name: 'Resurrection', desc: 'Bring back a dead player. They may return as the mafia\u2019s pawn. You can do this as well as another miracle.' },
   vision:       { name: 'Vision',       desc: 'Everyone sees three names. At least one is mafia. It may also clear someone for the detective.' },
@@ -156,7 +157,8 @@ function endBallot(g, rnd = Math.random) {
     g.raised = { kind: 'resurrection', text: shuffle(back, rnd).map(p => p.name).join(' and ') + (back.length > 1 ? ' have' : ' has') + ' returned from the dead.' };
     (g.landed = g.landed || []).unshift(g.raised);
   }
-  giveTask(g, rnd);
+  const x = g.deal;   // a mafia holds the deal, so an empty threat hides that nobody owes a task
+  if (x && x.state === 'own' && !x.bluffed && g.round >= x.due) { x.bluffed = true; bluff(g, null, rnd); }
 }
 function raiseDead(g, c, back, rnd) {
   const p = byId(g, c.raise), who = c.stolen ? 'The Devil' : nameOf(g, c.by);
@@ -164,7 +166,7 @@ function raiseDead(g, c, back, rnd) {
   (g.used = g.used || []).push('resurrection');
   p.alive = true; p.score = RULES.start; p.trend = 0; p.delta = null; p.why = null; p.returned = true; p.inbox = [];
   if (p.rising) { p.rising = false; p.deal = true; }
-  if (p.role !== 'mafia' && !livePawn(g) && (c.stolen || rnd() < PAWN.chance)) g.pawn = { id: p.id, obeyed: 0, order: null, followed: null };
+  if (p.role !== 'mafia' && !livePawn(g) && (c.stolen || rnd() < PAWN.chance)) g.pawn = { id: p.id, rounds: 0, order: null, followed: null };
   back.push(p);
   note(g, 'resurrection', who + ' raised ' + p.name + ' from the dead.', p.name + (g.pawn && g.pawn.id === p.id ? ' came back as the mafia\u2019s pawn.' : p.role === 'mafia' ? ' is still mafia.' : ' came back free.'));
 }
@@ -191,16 +193,33 @@ function performMiracle(g, rnd) {
 }
 
 // ---------- The deal with the devil: offered to everyone, first to accept takes it, and owes a task ----------
-const DEAL = { minAlive: 5, rounds: [2, 3], defendChance: 0.4, seconds: 15, line: 3 };
-const TASKS = [   // # is the least suspected other player
-  'Say out loud that you are the Messiah.',
-  'Say you are the detective, and that # is mafia.',
-  'Tell everyone your real role.',
-  'Say \u201cI won\u2019t vote this round\u201d, and keep your hand down.',
-  'Admit you made a deal with the Devil.',
-  'Accuse # of being mafia, out loud.',
-  'Say you know who the mafia is, but refuse to say who.',
-  'Tell the table that # is the mafia\u2019s pawn.'
+const DEAL = { minAlive: 5, rounds: [2, 3], seconds: 15, line: 3 };
+// Ideas for the Devil. He can send any of these, or write his own. # is a player he names.
+const TASKS = [
+  ['Claim to be the Messiah', 'Say out loud that you are the Messiah.'],
+  ['Claim to be the detective', 'Say you are the detective, and that # is mafia.'],
+  ['Accuse someone', 'Accuse # of being mafia, out loud.'],
+  ['Defend someone', 'Defend #, out loud.'],
+  ['Call someone a pawn', 'Tell the table that # is the mafia\u2019s pawn.'],
+  ['Whisper to someone', 'Whisper something to #, and refuse to tell the others what you said.'],
+  ['Agree with someone', 'Agree out loud with the next thing # says.'],
+  ['Tell your real role', 'Tell everyone your real role.'],
+  ['Refuse to vote', 'Say \u201cI won\u2019t vote this round\u201d, and keep your hand down.'],
+  ['Admit to a deal', 'Admit you made a deal with the Devil.'],
+  ['Know too much', 'Say you know who the mafia is, but refuse to say who.'],
+  ['Change your mind', 'Accuse someone, then take it back and accuse someone else.'],
+  ['Act guilty', 'Act nervous when someone mentions the mafia, until somebody notices.']
+];
+// Ideas for a task repeated every round, in secret. Harmless once, strange by the third time. No names: that player could die.
+const RITUALS = [
+  ['Turn around', 'Stand up, turn around and sit back down.'],
+  ['Ask the time', 'Ask somebody what time it is.'],
+  ['Knock', 'Knock on the table three times before you speak.'],
+  ['Bad feeling', 'Say \u201cI have a bad feeling about this\u201d.'],
+  ['Thank someone', 'Thank somebody, and don\u2019t say what for.'],
+  ['Make them stand', 'Get somebody else to stand up.'],
+  ['Swap seats', 'Swap seats with somebody.'],
+  ['Laugh', 'Laugh at something that isn\u2019t funny.']
 ];
 // The Devil also makes empty threats to someone who never took the deal. Nothing happens if they refuse.
 const BLUFFS = ['Admit you made a deal with the Devil.', 'Say out loud that you are the Messiah.', 'Say \u201cI won\u2019t vote this round\u201d, and keep your hand down.', 'Tell everyone your real role.'];
@@ -227,8 +246,8 @@ function closeDeal(g, rnd = Math.random) {
   const line = hands.filter(q => q.role !== 'mafia' && !hasPower(g, q)).slice(0, DEAL.line).map(q => q.id);
   const reserve = hands.filter(q => q.role === 'mafia').map(q => q.id);
   if (line.length) {
-    g.deal = { state: 'taken', by: line[0], line: line.slice(1), reserve, took: g.round, due: g.round + (rnd() < 0.5 ? 0 : 1), done: null };
-    note(g, 'devil', nameOf(g, line[0]) + ' made a deal with the Devil.', 'Their task comes after the suspicion vote in round ' + g.deal.due + '.' + (line.length > 1 ? ' Next in line: ' + line.slice(1).map(i => nameOf(g, i)).join(', then ') + '.' : ' Nobody else is in line, so a mafia is next.'));
+    g.deal = { state: 'taken', by: line[0], line: line.slice(1), reserve, took: g.round, due: g.round + 1, done: null };
+    note(g, 'devil', nameOf(g, line[0]) + ' made a deal with the Devil.', 'You can set their task after a suspicion vote, by round ' + g.deal.due + '.' + (line.length > 1 ? ' Next in line: ' + line.slice(1).map(i => nameOf(g, i)).join(', then ') + '.' : ' Nobody else is in line, so a mafia is next.'));
   } else giveToMafia(g, reserve, g.round, false, 'No villager took the bait, so the Devil gave the deal to ', rnd);
   return true;
 }
@@ -236,8 +255,8 @@ function closeDeal(g, rnd = Math.random) {
 function passDeal(g, who, rnd = Math.random) {
   const x = g.deal, w = livePawn(g), line = x.line.filter(id => byId(g, id).alive && !hasPower(g, byId(g, id)) && !(w && w.id === id));
   if (line.length) {
-    g.deal = { state: 'taken', by: line[0], line: line.slice(1), reserve: x.reserve, took: x.took, due: g.round, done: null, passed: true };
-    note(g, 'devil', who + ' died owing the Devil, so the deal passed to ' + nameOf(g, line[0]) + '.', 'They were next to tap. Their task comes after the next suspicion vote.');
+    g.deal = { state: 'taken', by: line[0], line: line.slice(1), reserve: x.reserve, took: x.took, due: g.round + 1, done: null, passed: true };
+    note(g, 'devil', who + ' died owing the Devil, so the deal passed to ' + nameOf(g, line[0]) + '.', 'They were next to tap. Now they owe you a task.');
   } else giveToMafia(g, x.reserve, x.took, x.state === 'task', who + ' died owing the Devil, and no villager is left in line. The deal went to ', rnd);
 }
 // The Devil's own owe him nothing: they simply come back once. The first mafia who tapped, or any of them.
@@ -254,31 +273,34 @@ function bluff(g, not, rnd) {
   p.bluff = shuffle(BLUFFS, rnd)[0];
   note(g, 'devil', 'The Devil threatened ' + p.name + ': \u201c' + p.bluff + '\u201d', 'It is a bluff. Nothing happens if they refuse.');
 }
-// Sometimes the task is to defend the most suspected player. If that is the dealmaker, they unknowingly get a real mafia.
-function giveTask(g, rnd = Math.random) {
-  const x = g.deal;
-  if (x && x.state === 'own' && !x.bluffed && g.round >= x.due) { x.bluffed = true; bluff(g, null, rnd); }
-  if (!x || x.state !== 'taken' || g.round < x.due || !g.ballots.length || !byId(g, x.by).alive || g.outs.length >= outsAllowed(g)) return;
+// The Devil sets the task himself, once a suspicion vote has closed: this round or the next, but no later
+const canTask = g => !!(g.deal && g.deal.state === 'taken' && byId(g, g.deal.by).alive && g.ballots.length && !g.open);
+const mustTask = g => canTask(g) && g.round >= g.deal.due;
+function suspected(g) {   // alive players, most suspected first
   const n = {}; g.ballots.forEach(b => Object.entries(tally(g, b.votes)).forEach(([t, c]) => { n[t] = (n[t] || 0) + c; }));
-  const l = shuffle(alive(g), rnd).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0)), others = l.filter(p => p.id !== x.by);
-  const self = l[0].id === x.by; let why = null;
-  x.state = 'task';
-  if (rnd() < DEAL.defendChance) {
-    const t = (self && others.find(p => p.role === 'mafia')) || others[0];
-    x.text = 'Defend ' + t.name + ', out loud.';
-    if (self) why = nameOf(g, x.by) + ' was the most suspected, so the Devil chose ' + (t.role === 'mafia' ? 'a real mafia.' : 'someone else.');
-    else { x.warn = t.id; why = t.name + ' is the most suspected.'; }
-  } else x.text = shuffle(TASKS, rnd)[0].replace('#', others[others.length - 1].name);
-  note(g, 'devil', 'The Devil told ' + nameOf(g, x.by) + ': \u201c' + x.text + '\u201d', why);
-  bluff(g, x.by, rnd);
+  return alive(g).sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0));
 }
+function giveTask(g, text, every, rnd = Math.random) {
+  const x = g.deal;
+  text = String(text || '').trim().slice(0, 140);
+  if (!text || !canTask(g)) return false;
+  const top = suspected(g)[0];
+  x.state = 'task'; x.text = text; x.every = !!every; x.kept = 0;
+  if (top.id !== x.by && text === 'Defend ' + top.name + ', out loud.') x.warn = top.id;
+  note(g, 'devil', 'The Devil told ' + nameOf(g, x.by) + ': \u201c' + text + '\u201d', every ? 'Every round, in secret, for as long as they live.' : null);
+  bluff(g, x.by, rnd);
+  return true;
+}
+// For bots: an idea from the list, about somebody else
+const anyTask = (g, every, rnd = Math.random) => every ? shuffle(RITUALS, rnd)[0][1] : shuffle(TASKS, rnd)[0][1].replace('#', shuffle(alive(g).filter(p => p.id !== g.deal.by), rnd)[0].name);
 const dealPending = g => !!(g.deal && g.deal.state === 'task' && byId(g, g.deal.by).alive && g.deal.done === null);
 function settleDeal(g) {
   const x = g.deal;
   if (!x || x.state === 'open' || x.state === 'own') return null;
   const p = byId(g, x.by);
   if (x.state !== 'task') return null;
-  if (!x.done) { p.alive = false; p.diedRound = g.round; p.how = 'broke the Devil\u2019s deal'; note(g, 'ghost', p.name + ' broke the deal and died.'); passDeal(g, p.name); return p; }
+  if (x.done !== true) { p.alive = false; p.diedRound = g.round; p.how = 'broke the Devil\u2019s deal'; note(g, 'ghost', p.name + ' broke the deal and died.', x.done === 'told' ? 'They gave the secret away.' : null); passDeal(g, p.name); return p; }
+  if (x.every) { x.kept++; x.done = null; note(g, 'devil', p.name + ' kept the deal in round ' + g.round + '.', 'They must do it again next round.'); return null; }
   g.deal = null;
   p.deal = true;
   note(g, 'devil', p.name + ' did the Devil\u2019s task and will come back once from the dead.');
@@ -301,24 +323,22 @@ function fakeReturns(g) {
 
 // ---------- The pawn: mafia give the order, the Devil reports it, the game decides ----------
 const livePawn = g => g.pawn && byId(g, g.pawn.id).alive ? g.pawn : null;
-function giveOrder(g, id, text) {
-  const p = byId(g, id), w = livePawn(g);
-  text = String(text || '').trim().slice(0, 120);
-  if (!w || w.order || !text || !p || !p.alive || p.role !== 'mafia' || !asked(g)) return false;
-  w.order = text; w.followed = null;
-  note(g, 'pawn', p.name + ' ordered ' + nameOf(g, w.id) + ': \u201c' + text + '\u201d');
+function giveOrder(g, id, kind, target) {
+  const p = byId(g, id), w = livePawn(g), t = byId(g, target);
+  if (!w || w.order || !Object.keys(ORDERS).includes(kind) || !t || !t.alive || t.id === w.id || !p || !p.alive || p.role !== 'mafia' || !asked(g)) return false;
+  w.order = ORDERS[kind][1].replace('#', t.name); w.followed = null;
+  note(g, 'pawn', p.name + ' ordered ' + nameOf(g, w.id) + ': \u201c' + w.order + '\u201d');
   return true;
 }
 const orderPending = g => { const w = livePawn(g); return !!(w && w.order && w.followed === null); };
 function settlePawn(g) {
   const w = livePawn(g);
   if (!w) { g.pawn = null; return null; }
-  if (!w.order) return null;
-  const p = byId(g, w.id);
+  const p = byId(g, w.id), sent = !!w.order;   // a round without an order still counts
   if (w.followed === false) { p.alive = false; p.diedRound = g.round; p.how = 'refused an order'; g.pawn = null; useDeal(g, p); note(g, 'ghost', p.name + ' refused the order and died again.'); return p; }
-  w.obeyed++; w.order = null; w.followed = null;
-  if (w.obeyed >= PAWN.ordersToFree) { g.pawn = null; p.freed = true; }
-  note(g, 'pawn', p.name + ' followed the order' + (g.pawn ? '. One more and they are free.' : ' and is now free.'));
+  w.rounds++; w.order = null; w.followed = null;
+  if (w.rounds >= PAWN.rounds) { g.pawn = null; p.freed = true; }
+  note(g, 'pawn', p.name + (sent ? ' followed the order' : ' got no order') + (g.pawn ? '. One more round and they are free.' : ' and is now free.'));
   return null;
 }
 
@@ -354,7 +374,8 @@ function kill(g, id, how) {
   if (how === 'voted out') note(g, 'ghost', p.name + ' was voted out.', 'They were ' + (p.role === 'mafia' ? 'mafia.' : 'innocent: ' + ROLES[p.role].name.toLowerCase() + '.'));
   inherit(g, p);
   if (g.deal && g.deal.by === id) {
-    if (g.deal.done) { p.deal = true; g.deal = null; note(g, 'devil', p.name + ' had done the Devil\u2019s task, so he will bring them back.'); }
+    const x = g.deal;   // someone who repeats a task is covered until the round they miss it
+    if (x.done === true || (x.done === null && x.kept)) { p.deal = true; g.deal = null; note(g, 'devil', p.name + ' had done the Devil\u2019s task, so he will bring them back.'); }
     else passDeal(g, p.name);
   }
   useDeal(g, p);
@@ -495,7 +516,7 @@ function viewFor(g, id) {
     const x = g.deal;
     v.wears = !!me.deal; v.rising = !!me.rising; v.byDeal = !!me.byDeal; v.bluff = me.alive ? me.bluff || null : null;
     if (x && me.alive) {
-      if (x.by === id) v.deal = x.state === 'task' ? { is: 'task', text: x.text } : { is: 'holder', passed: !!x.passed };
+      if (x.by === id) v.deal = x.state === 'task' ? { is: 'task', text: x.text, every: x.every, kept: x.kept } : { is: 'holder', passed: !!x.passed };
       else if (x.state === 'open') {
         if (!(livePawn(g) && g.pawn.id === id)) v.deal = { is: !x.hands.includes(id) ? 'open' : hasPower(g, me) ? 'messiah' : 'waiting', left: Math.max(0, (x.until || 0) - Date.now()) };
       }
@@ -511,7 +532,7 @@ function viewFor(g, id) {
     v.power = me.alive && me.role === 'messiah' && !g.bearer && g.heir ? { is: 'named', name: nameOf(g, g.heir), alive: byId(g, g.heir).alive }
       : me.role === 'mafia' ? (me.tempted ? { is: 'tempted', name: me.tempted } : null)
       : g.bearer === id ? { is: 'son' } : me.gave && !stolen(g) ? { is: 'gave', name: me.gave } : null;
-    if (me.alive && me.returned) v.back = w && w.id === id ? { pawn: true, order: w.order, left: PAWN.ordersToFree - w.obeyed } : { pawn: false, freed: !!me.freed };
+    if (me.alive && me.returned) v.back = w && w.id === id ? { pawn: true, order: w.order, left: PAWN.rounds - w.rounds } : { pawn: false, freed: !!me.freed };
     if (w && me.alive && me.role === 'mafia') v.pawn = { id: w.id, name: byId(g, w.id).name, order: w.order, open: asked(g) };
   }
   if (over) { v.bestGhost = bestGhost(g); v.log = g.log || []; }
@@ -521,4 +542,4 @@ function bestGhost(g) {
   const c = g.players.filter(p => p.role !== 'mafia' && p.betHits).sort((a, b) => b.betHits - a.betHits);
   return c.length ? c.filter(p => p.betHits === c[0].betHits).map(p => p.name).join(' and ') : null;
 }
-if (typeof module !== 'undefined') module.exports = { canOffer, clash, passDeal, inGame, possible, clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
+if (typeof module !== 'undefined') module.exports = { ORDERS, RITUALS, canTask, mustTask, anyTask, giveTask, canOffer, clash, passDeal, inGame, possible, clearName, hasPower, bearer, STOLEN, stolen, raisable, chooseStolen, updateFile, LIES, TASKS, DEAL, openDeal, reachDeal, closeDeal, dealPending, note, endBallot, PAWN, MIRACLES, outsAllowed, chooseMiracle, giveOrder, orderPending, livePawn, shuffle, RULES, WARN, alive, byId, winner, newRound, openBallot, closeBallot, castVote, kill, resolveNight, nextRound, viewFor, heatOn };
